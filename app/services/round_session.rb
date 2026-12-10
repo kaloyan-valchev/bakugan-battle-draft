@@ -11,6 +11,9 @@
 # For now a round is one main Bakugan per player (1v1). Traps, second Bakugan
 # and support pieces come in once the engine's Battle supports them.
 class RoundSession
+  # Raised when a round can't be started (wrong setter, not your Bakugan, ...).
+  class CannotStart < StandardError; end
+
   attr_reader :round, :battle
 
   # The cards a Bakugan brings today, in a fixed order (the hand is dealt from it).
@@ -20,6 +23,8 @@ class RoundSession
 
   # units: { game_player => owned_bakugan }, one main Bakugan for each player.
   def self.start!(game:, setter:, gate_card:, units:)
+    check_can_start!(game, setter, gate_card, units)
+
     round = nil
     ApplicationRecord.transaction do
       number = game.rounds.count + 1
@@ -38,6 +43,28 @@ class RoundSession
     session.sync!
     session
   end
+
+  # The rules of who may start a round, with what.
+  def self.check_can_start!(game, setter, gate_card, units)
+    fail_start("the game is over") unless game.status == "active"
+    fail_start("the last round is still being played") if game.current_round
+    fail_start("it is the other player's turn to set the Gate Card") unless setter == game.next_setter
+    fail_start("a Gate Card is required") unless gate_card
+    unless OwnedGateCard.exists?({ :user_id => setter.user_id, :gate_card_id => gate_card.id })
+      fail_start("#{setter.user.username} doesn't own #{gate_card.name}")
+    end
+    fail_start("each player needs one main Bakugan") unless units.keys.sort_by(&:id) == game.game_players.sort_by(&:id)
+
+    units.each do |game_player, owned_bakugan|
+      fail_start("#{owned_bakugan.bakugan.name} isn't owned by #{game_player.user.username}") if owned_bakugan.user_id != game_player.user_id
+      fail_start("a Trap can't be the main Bakugan") if owned_bakugan.bakugan.trap?
+    end
+  end
+
+  def self.fail_start(message)
+    raise CannotStart, message
+  end
+  private_class_method :fail_start
 
   def self.load(round)
     new(round)

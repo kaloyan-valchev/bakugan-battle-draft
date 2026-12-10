@@ -17,15 +17,20 @@ end
 owned_a = OwnedBakugan.create!({ :owner => alice, :original_owner => alice, :bakugan => Bakugan.find_by!({ :name => "Emberclaw" }) })
 owned_b = OwnedBakugan.create!({ :owner => bot, :original_owner => bot, :bakugan => Bakugan.find_by!({ :name => "Tidecrest" }) })
 
-game = Game.create!({ :player_one => alice, :player_two => bot, :seed => rand(1..100_000) })
-gp_a = GamePlayer.create!({ :game => game, :user => alice, :seat => "p1" })
-gp_b = GamePlayer.create!({ :game => game, :user => bot, :seat => "p2" })
+[alice, bot].each do |user|
+  GateCard.find_each { |gate| OwnedGateCard.find_or_create_by!({ :owner => user, :gate_card => gate }) }
+end
 
-session = RoundSession.start!(game: game, setter: gp_a,
-                              gate_card: GateCard.find_by!({ :name => "Fire Field" }),
+game = Game.start!(player_one: alice, player_two: bot)
+gp_a = game.game_players.find_by!({ :user => alice })
+gp_b = game.game_players.find_by!({ :user => bot })
+setter = game.next_setter
+gate = GateCard.find_by!({ :name => setter == gp_a ? "Fire Field" : "Tide Field" })
+
+session = RoundSession.start!(game: game, setter: setter, gate_card: gate,
                               units: { gp_a => owned_a, gp_b => owned_b })
 
-puts "Game seed #{game.seed}. #{owned_a.bakugan.name} (setter) vs #{owned_b.bakugan.name}."
+puts "Game seed #{game.seed}. #{setter.user.username} sets the Gate Card (#{gate.name}): #{owned_a.bakugan.name} vs #{owned_b.bakugan.name}."
 
 computer = BakuganEngine::ComputerPlayer.new
 until session.finished?
