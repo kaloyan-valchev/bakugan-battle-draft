@@ -1,0 +1,46 @@
+<%# What happened in the last turns, move by move, with what each one did. locals: turns (newest last) %>
+<% shown = turns.last(2).reverse %>
+<% if shown.any? %>
+  <div class="card">
+    <header>What just happened</header>
+    <% shown.each_with_index do |turn, index| %>
+      <% mine = turn[:seat] == @my_seat %>
+      <div class="rounded border p-2 my-2 <%= mine ? 'bg-green-50' : 'bg-gray-50' %>">
+        <p class="font-semibold">
+          <%= index.zero? ? "Latest turn" : "Turn before" %>:
+          <%= mine ? "you" : @opponent_user.username %>
+        </p>
+        <ul class="ml-4 list-disc">
+          <% turn[:moves].each do |move| %>
+            <li class="<%= 'line-through text-gray-500' if move.voided? %>">
+              <span class="text-gray-500">#<%= move.number %></span>
+              <% case move.action_type %>
+              <% when "ability" %>
+                <strong><%= move.ability.name %></strong>
+                <small>(<%= category_text(move.ability) %>, from <%= move.round_unit.owned_bakugan.bakugan.name %>)</small>
+                <% if move.target_unit %> aimed at <%= move.target_unit.owned_bakugan.bakugan.name %><% end %>
+                <br><small>Card: <%= effect_summary(move.ability) %></small>
+              <% when "open_gate" %>
+                opened the Gate Card
+                <% gate = @round.gate_card %>
+                <br><small><strong><%= gate.name %></strong>: +<%= gate.bonus_g_power %> G to <%= gate.element || "no" %> units<%= "; #{gate_effects_text(gate, @round.setter.user.username, @round.setter_id == @my_gp.id ? @opponent_user.username : current_user.username)}" if gate.effects.any? %></small>
+              <% when "bring_in" %>
+                brought in a support piece
+              <% when "throw" %>
+                threw in <%= move.round_unit.owned_bakugan.bakugan.name %>
+              <% when "combine" %>
+                combined their units
+              <% else %>
+                skipped
+              <% end %>
+              <% changes = move_effects_text(move) %>
+              <% if changes.any? %><br><small>Result: <%= changes.join(", ") %></small><% end %>
+              <% if move.voided? %><br><small>Cancelled by move #<%= move.voided_by.number %>.</small><% end %>
+              <% if move.target_move %><br><small>Aimed at move #<%= move.target_move.number %>.</small><% end %>
+            </li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+  </div>
+<% end %>

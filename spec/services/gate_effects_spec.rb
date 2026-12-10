@@ -45,6 +45,19 @@ RSpec.describe("Gate Card effects") do
     expect(session.round.moves.find_by({ :action_type => "open_gate" }).game_player).to(eq(session.round.setter))
   end
 
+  it "always gives the setter the engine's first seat, whoever started the game" do
+    [11, 12, 13, 14].each do |seed|
+      other_game = Game.start!(player_one: alice, player_two: bob, seed: seed)
+      other_gp = other_game.game_players.index_by(&:user_id)
+      session = RoundSession.start!(game: other_game, setter: other_game.next_setter, gate_card: gate,
+                                    units: { other_gp[alice.id] => alice_unit, other_gp[bob.id] => bob_unit })
+      expect(session.battle.ledger.gate.setter).to(eq(:p1))
+      expect(session.seat_of(session.round.setter)).to(eq(:p1))
+      expect(session.battle.options(:p1).map { |o| o[:kind] }).to(include(:open_gate))
+      expect(session.battle.options(:p2).map { |o| o[:kind] }).not_to(include(:open_gate))
+    end
+  end
+
   it "keeps the gate as it was when the round started, even if the card is edited later" do
     session = start_round
     gate.effects.destroy_all

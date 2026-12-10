@@ -7,76 +7,8 @@
 
 <h1>Round <%= @round.number %> against <%= @opponent_user.username %></h1>
 
-<%# --- the two sides: everything here is public ----------------------------- %>
-<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-  <% [@my_seat, @opp_seat].each do |seat| %>
-    <% player = seat == @my_seat ? @my_gp : @opponent_gp %>
-    <% round_player = @session.units_for(seat).first.round_player %>
-    <div class="card">
-      <header>
-        <%= player.user.username %><%= " (you)" if seat == @my_seat %>
-        <%= "· sets the Gate Card" if @round.setter_id == player.id %>
-      </header>
-      <p>Life Gauge: <strong><%= player.life_gauge %></strong> / <%= BakuganEngine::STARTING_LIFE %></p>
-      <div class="w-full h-3 bg-gray-200 rounded mb-2" title="Life Gauge">
-        <div class="h-3 rounded <%= player.life_gauge * 4 > BakuganEngine::STARTING_LIFE ? 'bg-green-500' : 'bg-red-500' %>"
-             style="width: <%= [[player.life_gauge * 100 / BakuganEngine::STARTING_LIFE, 0].max, 100].min %>%"></div>
-      </div>
-      <p>
-        Attacks used: <%= round_player.attacks_used %> / <%= BakuganEngine::MAX_ATTACKS %> ·
-        Abilities used: <%= round_player.abilities_used %> / <%= BakuganEngine::MAX_ABILITIES %>
-      </p>
-
-      <% @session.units_for(seat).each do |unit| %>
-        <% thrown = unit.role == "main" || battle.ledger.throw_move(seat) %>
-        <% next if !thrown && seat != @my_seat %>
-        <% pooled = battle.combined_unit_ids(seat)&.include?(unit.id) || unit.combo_group.present? %>
-        <p class="border rounded p-2 my-1 <%= unit.status == 'defeated' ? 'bg-red-50 line-through text-gray-500' : 'bg-gray-50' %>">
-          <strong><%= unit.owned_bakugan.bakugan.name %></strong>
-          <%= "(Trap)" if unit.owned_bakugan.bakugan.trap? %>
-          <%= "[add-on]" if unit.role == "add_on" %>
-          · <%= unit.owned_bakugan.bakugan.element %>
-          <% if thrown %>
-            · <strong class="text-lg"><%= unit.current_g_power %> G</strong>
-            <%= "· combined" if pooled %>
-            <%= "· DEFEATED" if unit.status == "defeated" %>
-          <% else %>
-            · waiting to be thrown in (only you can see this)
-          <% end %>
-        </p>
-      <% end %>
-
-      <% if seat == @my_seat && @session.unit_for(seat).owned_support_piece %>
-        <% piece = @session.unit_for(seat).owned_support_piece.support_piece %>
-        <p>Support piece: <%= piece.name %> <%= battle.ledger.piece_active?(seat) ? "(in play)" : "(not brought in yet)" %></p>
-      <% elsif seat == @opp_seat && battle.ledger.piece_move(seat) %>
-        <p>Support piece: <%= @session.unit_for(seat).owned_support_piece.support_piece.name %> (in play)</p>
-      <% end %>
-    </div>
-  <% end %>
-</div>
-
-<%# --- the Gate Card: face down until it is opened ----------------------------- %>
-<div class="card">
-  <header>Gate Card</header>
-  <% gate = @round.gate_card %>
-  <% if @round.gate_opened || @round.gate_nullified %>
-    <p>
-      <strong><%= gate.name %></strong> (<%= gate.element || "no attribute" %>, +<%= gate.bonus_g_power %> G to matching units)
-      <%= @round.gate_nullified ? "— nullified, no effect" : "— open" %>
-    </p>
-    <% if gate.effects.any? %>
-      <p><small>Effect: <%= gate_effects_text(gate, @round.setter.user.username, @session.game_player_for(BakuganEngine.opponent_of(@session.seat_of(@round.setter))).user.username) %></small></p>
-    <% end %>
-  <% elsif @round.setter_id == @my_gp.id %>
-    <p>Face down. You set <strong><%= gate.name %></strong> (<%= gate.element || "no attribute" %>, +<%= gate.bonus_g_power %> G). Only you can open it.</p>
-    <% if gate.effects.any? %>
-      <p><small>Effect when opened: <%= gate_effects_text(gate, "you", @opponent_user.username) %></small></p>
-    <% end %>
-  <% else %>
-    <p>A face-down Gate Card, set by <%= @round.setter.user.username %>. Only they can open it.</p>
-  <% end %>
-</div>
+<%# --- the battle screen: everything here is public (apart from your own waiting units) ---- %>
+<%= render("rounds/arena", { :battle => battle }) %>
 
 <%# --- the result, or whose turn it is ---------------------------------------- %>
 <% if round_over %>
@@ -114,6 +46,9 @@
     <% end %>
   <% end %>
 <% end %>
+
+<%# --- what the last turns did ----------------------------------------------- %>
+<%= render("rounds/turn_report", { :turns => turns_of(@moves, @session) }) %>
 
 <%# --- your actions (only on your turn) ------------------------------------- %>
 <% if @my_turn %>

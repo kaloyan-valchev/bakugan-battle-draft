@@ -1,0 +1,23 @@
+<%# One unit on the field. locals: unit (RoundUnit), battle, seat, mine (true for your own units) %>
+<% bakugan = unit.owned_bakugan.bakugan %>
+<% thrown = unit.role == "main" || battle.ledger.throw_move(seat) %>
+<% defeated = unit.status == "defeated" %>
+<% pooled = battle.combined_unit_ids(seat)&.include?(unit.id) || unit.combo_group.present? %>
+<% unless !thrown && !mine %>
+  <div class="rounded-lg border-2 p-3 my-2 text-center <%= element_classes(bakugan.element) %> <%= 'opacity-50 line-through' if defeated %>">
+    <div class="font-bold"><%= bakugan.name %></div>
+    <div class="text-xs uppercase tracking-wide">
+      <%= bakugan.element %><%= " · Trap" if bakugan.trap? %><%= " · add-on" if unit.role == "add_on" %>
+    </div>
+    <% if thrown %>
+      <div class="text-3xl font-bold my-1"><%= unit.current_g_power %> <span class="text-base">G</span></div>
+      <div class="text-xs">
+        <%= "combined" if pooled %>
+        <%= "· DEFEATED" if defeated %>
+        <% if unit.role == "main" && battle.ledger.piece_active?(seat) %>· +<%= unit.piece_g_power %> G from the support piece<% end %>
+      </div>
+    <% else %>
+      <div class="text-sm my-2">Waiting to be thrown in<br><small>(only you can see this)</small></div>
+    <% end %>
+  </div>
+<% end %>

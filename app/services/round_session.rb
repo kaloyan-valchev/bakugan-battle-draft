@@ -33,7 +33,7 @@ class RoundSession
     ApplicationRecord.transaction do
       number = game.rounds.count + 1
       round = Round.create!({ :game => game, :number => number, :setter => setter, :gate_card => gate_card,
-                              :gate_snapshot => gate_card.to_engine_gate(setter: setter.seat).to_h })
+                              :gate_snapshot => gate_card.to_engine_gate(setter: :p1).to_h })
 
       units.each do |game_player, owned_bakugan|
         piece = supports[game_player]
@@ -112,6 +112,8 @@ class RoundSession
 
   # --- reading ----------------------------------------------------------
 
+  # In the engine the player who sets the Gate Card is always :p1 and the other is :p2
+  # (which is not the same thing as GamePlayer#seat, who started the game).
   def seat_of(game_player)
     game_player.id == round.setter_id ? :p1 : :p2
   end
@@ -329,7 +331,8 @@ class RoundSession
     BakuganEngine::SEATS.each do |seat|
       units_for(seat).each do |unit|
         state = battle.unit_hand_state(battle.ledger.unit_by_id(unit.id))
-        unit.round_abilities.destroy_all
+        # Straight from the table: the unit's association may be cached from an earlier sync.
+        RoundAbility.where({ :round_unit_id => unit.id }).delete_all
 
         state[:in_hand].each do |ability_id, slot|
           RoundAbility.create!({ :round_unit => unit, :ability_id => ability_id, :state => "in_hand",

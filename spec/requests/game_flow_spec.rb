@@ -87,7 +87,8 @@ RSpec.describe("Playing a game", type: :request) do
       setter_is_me = round.setter.user == alice
       name = round.gate_card.name
       expect(response.body.include?("You set <strong>#{name}")).to(eq(setter_is_me))
-      expect(response.body.include?("A face-down Gate Card")).to(eq(!setter_is_me))
+      expect(response.body.include?("Face down. Only #{round.setter.user.username} can open it")).to(eq(!setter_is_me))
+      expect(response.body).not_to(include("Open the Gate Card")) unless setter_is_me
     end
 
     it "shows an unopened Gate Card's effect only to the player who set it" do
@@ -98,7 +99,7 @@ RSpec.describe("Playing a game", type: :request) do
       round = game.rounds.first
       get("/rounds/#{round.id}")
       alice_set_it = round.setter.user == alice
-      expect(response.body.include?("Effect when opened")).to(eq(alice_set_it))
+      expect(response.body.include?("When opened:")).to(eq(alice_set_it))
       expect(response.body.include?("gains 100 G-Power")).to(eq(alice_set_it))
     end
 

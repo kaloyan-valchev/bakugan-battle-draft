@@ -1,0 +1,69 @@
+<%# The battle screen: both players' gauges across the top, units on each side, the Gate Card in the middle. %>
+<div class="rounded-xl border-4 border-gray-700 bg-amber-100 p-3 my-3">
+  <div class="grid grid-cols-2 gap-3 mb-3">
+    <% [@my_seat, @opp_seat].each do |seat| %>
+      <% player = seat == @my_seat ? @my_gp : @opponent_gp %>
+      <% round_player = @session.units_for(seat).first.round_player %>
+      <div class="rounded border-2 border-gray-700 bg-white p-2">
+        <div class="flex justify-between items-baseline">
+          <strong><%= player.user.username %><%= " (you)" if seat == @my_seat %></strong>
+          <span class="text-xs"><%= "sets the Gate Card" if @round.setter_id == player.id %></span>
+        </div>
+        <div class="w-full h-4 bg-gray-300 rounded my-1" title="Life Gauge">
+          <div class="h-4 rounded <%= player.life_gauge * 4 > BakuganEngine::STARTING_LIFE ? 'bg-green-500' : 'bg-red-500' %>"
+               style="width: <%= [[player.life_gauge * 100 / BakuganEngine::STARTING_LIFE, 0].max, 100].min %>%"></div>
+        </div>
+        <div class="text-xs flex justify-between">
+          <span>Life <%= player.life_gauge %> / <%= BakuganEngine::STARTING_LIFE %></span>
+          <span>Attacks <%= round_player.attacks_used %>/<%= BakuganEngine::MAX_ATTACKS %> · Abilities <%= round_player.abilities_used %>/<%= BakuganEngine::MAX_ABILITIES %></span>
+        </div>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-[1fr_14rem_1fr] gap-3 items-center">
+    <div>
+      <% @session.units_for(@my_seat).each do |unit| %>
+        <%= render("rounds/unit_tile", { :unit => unit, :battle => battle, :seat => @my_seat, :mine => true }) %>
+      <% end %>
+      <% if @session.unit_for(@my_seat).owned_support_piece %>
+        <% piece = @session.unit_for(@my_seat).owned_support_piece.support_piece %>
+        <p class="text-xs text-center">Support piece: <%= piece.name %> <%= battle.ledger.piece_active?(@my_seat) ? "(in play)" : (battle.ledger.piece_move(@my_seat) ? "(detached or cancelled)" : "(not brought in yet)") %></p>
+      <% end %>
+    </div>
+
+    <%# --- the Gate Card: face down until the setter opens it --------------------- %>
+    <% gate = @round.gate_card %>
+    <% setter_name = @round.setter.user.username %>
+    <div class="rounded-lg border-2 border-dashed border-gray-600 bg-white p-3 text-center text-sm">
+      <div class="text-xs uppercase tracking-wide">Gate Card</div>
+      <% if @round.gate_opened || @round.gate_nullified %>
+        <div class="font-bold <%= 'line-through text-gray-500' if @round.gate_nullified %>"><%= gate.name %></div>
+        <div><%= gate.element || "no attribute" %> · +<%= gate.bonus_g_power %> G to matching units</div>
+        <% if gate.effects.any? %>
+          <div class="text-xs mt-1"><%= gate_effects_text(gate, setter_name, (@round.setter_id == @my_gp.id ? @opponent_user.username : current_user.username)) %></div>
+        <% end %>
+        <div class="font-semibold mt-1"><%= @round.gate_nullified ? "Nullified: no effect" : "Open" %></div>
+      <% elsif @round.setter_id == @my_gp.id %>
+        <div class="text-3xl">?</div>
+        <div>You set <strong><%= gate.name %></strong><br><%= gate.element || "no attribute" %> · +<%= gate.bonus_g_power %> G</div>
+        <% if gate.effects.any? %>
+          <div class="text-xs mt-1">When opened: <%= gate_effects_text(gate, "you", @opponent_user.username) %></div>
+        <% end %>
+        <div class="text-xs mt-1">Face down. Only you can open it.</div>
+      <% else %>
+        <div class="text-3xl">?</div>
+        <div>Face down. Only <%= setter_name %> can open it.</div>
+      <% end %>
+    </div>
+
+    <div>
+      <% @session.units_for(@opp_seat).each do |unit| %>
+        <%= render("rounds/unit_tile", { :unit => unit, :battle => battle, :seat => @opp_seat, :mine => false }) %>
+      <% end %>
+      <% if @opp_seat && battle.ledger.piece_move(@opp_seat) %>
+        <p class="text-xs text-center">Support piece: <%= @session.unit_for(@opp_seat).owned_support_piece.support_piece.name %> <%= battle.ledger.piece_active?(@opp_seat) ? "(in play)" : "(detached or cancelled)" %></p>
+      <% end %>
+    </div>
+  </div>
+</div>

@@ -5,7 +5,11 @@ class RoundsController < ApplicationController
     @opponent_user = @opponent_gp.user
     @waiting_on_human = !@session.finished? && @session.battle.current_seat != @my_seat && !@opponent_user.is_computer
     @my_turn = !@session.finished? && @session.battle.current_seat == @my_seat
-    @moves = @round.moves.order(:number).includes(:ability, { :game_player => :user }, { :round_unit => { :owned_bakugan => :bakugan } })
+    @moves = @round.moves.order(:number).includes(
+      { :ability => :effects }, { :game_player => :user }, { :round_unit => { :owned_bakugan => :bakugan } },
+      { :target_unit => { :owned_bakugan => :bakugan } }, :voided_by, :target_move,
+      { :active_effects => { :target_unit => { :owned_bakugan => :bakugan } } }
+    )
     @my_cards = @session.hand_for(@my_gp).includes({ :round_unit => { :owned_bakugan => :bakugan } }).sort_by { |row| [row.round_unit.role, row.id] }
     @engine_cards = @session.battle.hand(@my_seat).index_by(&:id)
   end

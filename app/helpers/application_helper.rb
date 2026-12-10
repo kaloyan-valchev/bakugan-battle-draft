@@ -90,6 +90,32 @@ module ApplicationHelper
     name
   end
 
+  ELEMENT_CLASSES = {
+    "pyrus" => "border-red-500 bg-red-50", "aquos" => "border-blue-500 bg-blue-50",
+    "ventus" => "border-green-500 bg-green-50", "subterra" => "border-amber-600 bg-amber-50",
+    "haos" => "border-yellow-400 bg-yellow-50", "darkus" => "border-purple-600 bg-purple-50"
+  }.freeze
+
+  def element_classes(element)
+    ELEMENT_CLASSES.fetch(element.to_s, "border-gray-400 bg-gray-50")
+  end
+
+  # The moves of a round grouped into turns: runs of moves by the same player.
+  # [{ seat:, moves: [...] }, ...] oldest first. Set-up moves are left out.
+  def turns_of(moves, session)
+    moves.reject(&:setup?).chunk_while { |a, b| a.game_player_id == b.game_player_id }.map do |run|
+      { :seat => session.seat_of(run.first.game_player), :moves => run }
+    end
+  end
+
+  # What a move did to G-Power, in words: "Drago +100 (now 900)" / "Preyas -100".
+  def move_effects_text(move)
+    move.active_effects.map do |row|
+      name = row.target_unit.owned_bakugan.bakugan.name
+      "#{name} #{row.resolved_amount.positive? ? '+' : '−'}#{row.resolved_amount.abs} G"
+    end
+  end
+
   def category_text(ability)
     ability.categories.map(&:to_s).join(" + ")
   end

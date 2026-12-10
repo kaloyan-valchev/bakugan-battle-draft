@@ -35,6 +35,20 @@ RSpec.describe(RoundSession, ".start!") do
     expect(RoundSession.load(session.round).battle.moves.length).to(eq(1))
   end
 
+  it "keeps exactly the engine's hand in the database, however many moves one session makes" do
+    session = start
+    computer = BakuganEngine::ComputerPlayer.new(rng: Random.new(2))
+    6.times do
+      break if session.finished?
+
+      seat = session.battle.current_seat
+      session.act_option!(session.game_player_for(seat), computer.choose(session.battle, seat))
+      BakuganEngine::SEATS.each do |s|
+        expect(session.hand_for(session.game_player_for(s)).count).to(eq(session.battle.hand(s).length))
+      end
+    end
+  end
+
   it "refuses the player who is not due to set the Gate Card" do
     other = game.game_players.where.not({ :id => game.next_setter.id }).first
     expect { start(setter: other) }.to(raise_error(RoundSession::CannotStart, /other player's turn/))
