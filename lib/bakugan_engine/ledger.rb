@@ -7,8 +7,9 @@ module BakuganEngine
   class Ledger
     attr_reader :moves, :gate
 
-    def initialize(units:, gate: nil)
+    def initialize(units:, gate: nil, supports: {})
       @units = units
+      @supports = supports
       @gate = gate
       @moves = []
     end
@@ -78,9 +79,26 @@ module BakuganEngine
       @gate.bonus
     end
 
+    # The bring-in move of a seat's support piece, if it has been brought in (even if voided).
+    def piece_move(seat)
+      @moves.find { |m| m.type == :bring_in && m.seat == seat }
+    end
+
+    # Is the piece in play right now? A Time Warp or nullify can send it away again.
+    def piece_active?(seat)
+      move = piece_move(seat)
+      !move.nil? && active?(move)
+    end
+
+    # Printed G-Power plus the merged piece. Gate bonuses and temporary effects are not part of it.
+    def base_level(seat)
+      merged = piece_active?(seat) ? @supports.fetch(seat).power : 0
+      unit(seat).base_level + merged
+    end
+
     # Current G-Power: base level + Gate bonus + every effect that still counts.
     def power(seat)
-      total = unit(seat).base_level + gate_bonus(seat)
+      total = base_level(seat) + gate_bonus(seat)
       @moves.each do |m|
         next unless active?(m)
 

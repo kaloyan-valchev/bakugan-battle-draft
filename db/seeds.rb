@@ -57,4 +57,35 @@ add_abilities(tidecrest, [
 GateCard.find_or_create_by!({ :name => "Fire Field" }) { |g| g.element = "pyrus"; g.bonus_g_power = 100 }
 GateCard.find_or_create_by!({ :name => "Tide Field" }) { |g| g.element = "aquos"; g.bonus_g_power = 100 }
 
-puts "Seeded #{Bakugan.count} Bakugan, #{Ability.count} abilities, #{GateCard.count} Gate Cards."
+# Support pieces. A piece merges its G-Power when it is brought in (1 action),
+# applies its built-in effects, and adds its own abilities. Level 2 abilities
+# only work while the Gate Card that unlocks them is open.
+def add_piece(bakugan, name, power:, color:, built_in: [], abilities: [], unlocked_by: {})
+  piece = SupportPiece.find_or_create_by!({ :name => name }) do |sp|
+    sp.kind = "battle_gear"
+    sp.color = color
+    sp.base_g_power = power
+  end
+  if piece.built_in_effects.none?
+    built_in.each { |operation| piece.built_in_effects.create!({ :operation => operation }) }
+  end
+  add_abilities(piece, abilities)
+  unlocked_by.each do |ability_name, gate_name|
+    ability = piece.abilities.find_by!({ :name => ability_name })
+    gate = GateCard.find_by!({ :name => gate_name })
+    GateCardUnlock.find_or_create_by!({ :ability => ability, :gate_card => gate })
+  end
+  BakuganSupportPiece.find_or_create_by!({ :bakugan => bakugan, :support_piece => piece })
+end
+
+add_piece(emberclaw, "Cinder Crusher", :power => 80, :color => "gold", :built_in => [:halve_incoming],
+          :abilities => [
+            ["Crusher Smash", [:attack], :attack, [[:subtract, { :amount => 120 }]]],
+            ["Crusher Blast", [:attack], :attack, [[:subtract, { :amount => 300 }]], { :level => 2 }]
+          ],
+          :unlocked_by => { "Crusher Blast" => "Fire Field" })
+
+add_piece(tidecrest, "Tide Runner", :power => 100, :color => "silver",
+          :abilities => [["Runner Surge", [:defense], :defense, [[:add, { :amount => 120 }]]]])
+
+puts "Seeded #{Bakugan.count} Bakugan, #{Ability.count} abilities, #{GateCard.count} Gate Cards, #{SupportPiece.count} support pieces."

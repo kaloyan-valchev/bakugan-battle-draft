@@ -11,15 +11,15 @@ In a Codespace, the database is already running and `bin/setup` runs automatical
 ```
 bin/rails db:seed                          # two sample Bakugan (8 abilities each) and two Gate Cards
 bin/rails runner script/demo_round.rb      # plays one whole round, computer vs computer, through the database
-ruby engine_tests/run_all.rb               # the 70 rules-engine tests (plain Ruby, no Rails needed)
+ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby, no Rails needed)
 ```
 
 `script/demo_round.rb` prints the move log, then reloads the round from its saved moves to confirm it rebuilds the same result. If anything fails, copy the error message; it shows which part needs fixing.
 
 ## What has been tested
 
-- **The rules engine** (`lib/bakugan_engine/`): 70 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
-- **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. **It has not been run under Rails 8.1 itself or under Ruby 4.0.5**, so the first run in the Codespace is the real test.
+- **The rules engine** (`lib/bakugan_engine/`): 90 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
+- **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. It has since been run under Rails 8.1 on Ruby 3.3.6 (migrations, seeds, the demo, and the RSpec specs in `spec/models` and `spec/services`). **It has not been run under Ruby 4.0.5**, so the first run in the Codespace is the real test.
 - **Not tested:** anything involving controllers or views, because there are none yet.
 
 ## What the engine does
@@ -69,7 +69,7 @@ You didn't state these outright, so I made a choice. Each one is a small change 
 
 ## Not built yet
 
-- **Several units per side.** `Battle` is 1v1 for now. Pairing and settlement for several units work and are tested, but bringing in a Trap, second Bakugan, or support piece, and combining, are not in the state machine yet.
+- **Several units per side.** `Battle` is 1v1 for now. Pairing and settlement for several units work and are tested, but bringing in a Trap or second Bakugan, and combining, are not in the state machine yet. Support pieces (Battle Gear and Mobile Assault) are in: `bring_in` costs 1 action, merges power, applies built-in effects like halving (including to the attack being answered), adds the piece's abilities, and unlocks level-2 abilities through the open Gate Card.
 - **Set-up moves in the log.** Setting the Gate Card and throwing in Bakugan happen before the battle and aren't logged as moves yet; the log starts with the battle itself.
 - **Effect operations** `block`, `revive`, and `detach` exist in the database but the engine rejects them, so don't use them in card data yet.
 - **`active_effects.link_id`** (pairing the two halves of a transfer) is never filled in.

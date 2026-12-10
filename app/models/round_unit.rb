@@ -15,15 +15,14 @@ class RoundUnit < ApplicationRecord
   has_many(:abilities, through: :round_abilities, source: :ability)
 
   def to_engine_unit(seat)
-    piece = owned_support_piece&.support_piece
+    # A support piece isn't part of the unit until it is brought in, so the
+    # engine gets the printed G-Power only (see RoundSession#supports).
     BakuganEngine::Unit.new(
       id: id,
       name: owned_bakugan.bakugan.name,
       seat: seat.to_sym,
       element: owned_bakugan.bakugan.element,
-      base_power: base_g_power,
-      piece_power: piece_g_power,
-      incoming_attack_factor: piece ? piece.incoming_attack_factor : 1.0
+      base_power: base_g_power
     )
   end
 end

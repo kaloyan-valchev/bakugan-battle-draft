@@ -9,7 +9,7 @@ module BakuganEngine
                 :contributions, :modifiers
     attr_accessor :voided_by
 
-    # type: :ability, :skip or :open_gate
+    # type: :ability, :skip, :open_gate or :bring_in (a support piece)
     # voids: numbers of earlier moves this move nullifies
     # warp_to: for Time Warp, the move number to rewind to
     # target_move: the ability move a nullify was aimed at
@@ -28,7 +28,7 @@ module BakuganEngine
 
     # Moves whose effects Time Warp can undo.
     def effect_move?
-      type == :ability || type == :open_gate
+      type == :ability || type == :open_gate || type == :bring_in
     end
 
     def time_warp?

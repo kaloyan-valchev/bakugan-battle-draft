@@ -18,6 +18,11 @@ module BakuganEngine
       @entries.map(&:card)
     end
 
+    # Cards that arrive mid-battle (a support piece's abilities). They don't use a slot.
+    def add_extras(cards)
+      cards.each { |card| @entries << Entry.new(card, :extra) }
+    end
+
     def size
       @entries.length
     end

@@ -14,8 +14,8 @@ RSpec.describe(RoundSession, ".start!") do
     [alice, bob].each { |user| OwnedGateCard.create!({ :owner => user, :gate_card => gate }) }
   end
 
-  def start(setter: game.next_setter, gate_card: gate, units: { gp[alice.id] => alice_unit, gp[bob.id] => bob_unit })
-    RoundSession.start!(game: game, setter: setter, gate_card: gate_card, units: units)
+  def start(setter: game.next_setter, gate_card: gate, supports: {}, units: { gp[alice.id] => alice_unit, gp[bob.id] => bob_unit })
+    RoundSession.start!(game: game, setter: setter, gate_card: gate_card, units: units, supports: supports)
   end
 
   it "starts a round for the player whose turn it is to set" do
@@ -53,5 +53,37 @@ RSpec.describe(RoundSession, ".start!") do
     first = start
     first.round.update!({ :status => "finished" })
     expect(game.reload.next_setter).not_to(eq(first.round.setter))
+  end
+
+  describe "with a support piece" do
+    let(:alice_bakugan) { alice_unit.bakugan }
+    let(:piece) { OwnedSupportPiece.create!({ :owned_bakugan => alice_unit, :support_piece => make_gear(alice_bakugan, power: 120) }) }
+
+    it "refuses a piece attached to a different Bakugan" do
+      other = own(alice, make_bakugan("Other"))
+      loose = OwnedSupportPiece.create!({ :owned_bakugan => other, :support_piece => make_gear(other.bakugan) })
+      expect { start(supports: { gp[alice.id] => loose }) }
+        .to(raise_error(RoundSession::CannotStart, /isn't attached/))
+    end
+
+    it "keeps the piece out of the totals until it is brought in, then merges it and adds its cards" do
+      session = start(supports: { gp[alice.id] => piece })
+      unit = session.unit_for(session.seat_of(gp[alice.id]))
+      expect(unit.reload.current_g_power).to(eq(800))
+
+      # Play until it is Alice's turn, then bring the piece in.
+      alice_seat = session.seat_of(gp[alice.id])
+      if session.battle.current_seat != alice_seat
+        session.act!(session.game_player_for(session.battle.current_seat), kind: "skip")   # the other side opens with a skip
+      end
+
+      session.act!(gp[alice.id], kind: "bring_in")
+      expect(unit.reload.piece_g_power).to(eq(120))
+      expect(unit.current_g_power).to(eq(920))
+      expect(session.hand_for(gp[alice.id]).map { |entry| entry.ability.name }).to(include("Gear Guard"))
+
+      rebuilt = RoundSession.load(session.round.reload)
+      expect(rebuilt.battle.power(alice_seat)).to(eq(920))
+    end
   end
 end

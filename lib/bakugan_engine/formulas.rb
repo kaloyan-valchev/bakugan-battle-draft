@@ -8,7 +8,7 @@ module BakuganEngine
       case name
       when :to_base_level
         # "transfer until the opponent is back at their base level"
-        [ledger.power(opponent) - ledger.unit(opponent).base_level, 0].max
+        [ledger.power(opponent) - ledger.base_level(opponent), 0].max
       when :match_opponent
         # "gain the same G-Power as the opponent"
         [ledger.power(opponent) - ledger.power(seat), 0].max

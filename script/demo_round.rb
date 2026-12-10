@@ -21,6 +21,9 @@ owned_b = OwnedBakugan.create!({ :owner => bot, :original_owner => bot, :bakugan
   GateCard.find_each { |gate| OwnedGateCard.find_or_create_by!({ :owner => user, :gate_card => gate }) }
 end
 
+piece_a = OwnedSupportPiece.find_or_create_by!({ :owned_bakugan => owned_a, :support_piece => SupportPiece.find_by!({ :name => "Cinder Crusher" }) })
+piece_b = OwnedSupportPiece.find_or_create_by!({ :owned_bakugan => owned_b, :support_piece => SupportPiece.find_by!({ :name => "Tide Runner" }) })
+
 game = Game.start!(player_one: alice, player_two: bot)
 gp_a = game.game_players.find_by!({ :user => alice })
 gp_b = game.game_players.find_by!({ :user => bot })
@@ -28,7 +31,8 @@ setter = game.next_setter
 gate = GateCard.find_by!({ :name => setter == gp_a ? "Fire Field" : "Tide Field" })
 
 session = RoundSession.start!(game: game, setter: setter, gate_card: gate,
-                              units: { gp_a => owned_a, gp_b => owned_b })
+                              units: { gp_a => owned_a, gp_b => owned_b },
+                              supports: { gp_a => piece_a, gp_b => piece_b })
 
 puts "Game seed #{game.seed}. #{setter.user.username} sets the Gate Card (#{gate.name}): #{owned_a.bakugan.name} vs #{owned_b.bakugan.name}."
 

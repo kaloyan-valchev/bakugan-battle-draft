@@ -17,6 +17,18 @@ class SupportPiece < ApplicationRecord
 
   has_many(:owned_support_pieces, class_name: "OwnedSupportPiece", foreign_key: "support_piece_id")
 
+  # The piece as the engine sees it: its power, its built-in effects (like
+  # halving) and every ability it carries.
+  def to_engine_piece
+    BakuganEngine::SupportPiece.new(
+      id: id,
+      name: name,
+      power: base_g_power,
+      effects: built_in_effects.map(&:to_engine_effect),
+      cards: abilities.includes(:effects, :gate_unlocks).order(:id).map(&:to_engine_card)
+    )
+  end
+
   # 0.5 for a piece like Battle Crusher that halves incoming attacks, else 1.0.
   def incoming_attack_factor
     halvings = built_in_effects.where({ :operation => "halve_incoming" }).count

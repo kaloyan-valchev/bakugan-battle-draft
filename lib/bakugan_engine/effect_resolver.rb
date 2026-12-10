@@ -33,6 +33,30 @@ module BakuganEngine
       end
     end
 
+    # Bringing in a piece with a halving effect also halves the attack that is
+    # waiting for an answer ("Battle Crusher halves the attack that prompted it").
+    # The attack's own amounts stay frozen in the log; the softening is recorded as
+    # extra contributions on the bring-in move, so voiding that move restores the attack.
+    def self.soften_pending_attack(move, support, seat, pending, ledger)
+      return unless pending && pending.card&.attack? && ledger.active?(pending)
+
+      factor = support.effects.count { |e| e.op == :halve_incoming && e.side == :self }
+      return if factor.zero?
+
+      scale = 0.5**factor
+      attacker = pending.seat
+      pending.contributions.select { |c| c.seat == seat && c.amount < 0 }.each do |hit|
+        harm = -hit.amount
+        softened = (harm * scale / 10.0).ceil * 10
+        delta = harm - softened
+        next unless delta.positive?
+
+        move.contributions << Move::Contribution.new(seat, delta)
+        gain = pending.contributions.find { |c| c.seat == attacker && c.amount == harm }
+        move.contributions << Move::Contribution.new(attacker, -delta) if gain
+      end
+    end
+
     def self.target_seat(effect, seat)
       effect.side == :self ? seat : BakuganEngine.opponent_of(seat)
     end

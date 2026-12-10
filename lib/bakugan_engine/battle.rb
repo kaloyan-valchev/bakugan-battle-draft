@@ -14,7 +14,7 @@ module BakuganEngine
   class Battle
     Result = Struct.new(:outcome, :winner, :loser, :margin, :reason, keyword_init: true)
 
-    attr_reader :ledger, :current_seat, :actions_left, :result,
+    attr_reader :ledger, :supports, :current_seat, :actions_left, :result,
                 :attacks_used, :abilities_used
 
     # units:       { p1: Unit, p2: Unit }
@@ -23,8 +23,9 @@ module BakuganEngine
     #              reserve straight away, before the end-of-action checks.
     # first_seat / actions_left: who moves first. By default P2 has 1 action
     # left, because they spent the other one throwing in their Bakugan.
-    def initialize(units:, hands:, gate: nil, first_seat: :p2, actions_left: 1)
-      @ledger = Ledger.new(units: units, gate: gate)
+    def initialize(units:, hands:, gate: nil, first_seat: :p2, actions_left: 1, supports: {})
+      @supports = supports
+      @ledger = Ledger.new(units: units, gate: gate, supports: supports)
       @hands = { p1: as_hand(hands.fetch(:p1)), p2: as_hand(hands.fetch(:p2)) }
       @attacks_used = { p1: 0, p2: 0 }
       @abilities_used = { p1: 0, p2: 0 }
@@ -68,6 +69,7 @@ module BakuganEngine
 
     def playable?(seat, card)
       return false unless @hands[seat].include?(card)
+      return false if support_card?(seat, card) && !@ledger.piece_active?(seat)
       return false if card.attack? && @attacks_used[seat] >= MAX_ATTACKS
       return false if @abilities_used[seat] + card.counts_as > MAX_ABILITIES
       return false if card.fusion? && !@played_ids[seat].include?(card.fusion_of)
@@ -93,6 +95,11 @@ module BakuganEngine
       !gate.nil? && @ledger.gate_state == :open && card.unlock_gate_ids.include?(gate.id)
     end
 
+    # Can this seat still bring its support piece in? (Once per round.)
+    def piece_available?(seat)
+      !@supports[seat].nil? && @ledger.piece_move(seat).nil?
+    end
+
     def playable_cards(seat)
       @hands[seat].cards.select { |card| playable?(seat, card) }
     end
@@ -113,6 +120,22 @@ module BakuganEngine
       end
 
       wrap_up_action
+    end
+
+    # Bring in the support piece: 1 action, no card, no cap used. Its power merges
+    # first, then its built-in effects apply, and only then are the totals compared,
+    # so it can answer a threat just like a defense.
+    def bring_in(seat)
+      begin_action(seat)
+      raise IllegalMove, "there is no support piece to bring in" unless @supports[seat]
+      raise IllegalMove, "the support piece was already brought in" unless piece_available?(seat)
+
+      threatened = threatened?(seat)
+      move = record(Move.new(number: @ledger.next_number, seat: seat, type: :bring_in))
+      EffectResolver.apply(move, @supports[seat], seat, @ledger)
+      EffectResolver.soften_pending_attack(move, @supports[seat], seat, @threat_move, @ledger) if threatened
+      @hands[seat].add_extras(@supports[seat].cards)
+      after_effect_action(seat, move, threatened)
     end
 
     def open_gate(seat)
@@ -157,6 +180,7 @@ module BakuganEngine
     def options(seat)
       list = [{ kind: :skip }]
       list << { kind: :open_gate } if @ledger.gate && @ledger.gate_state == :closed
+      list << { kind: :bring_in } if piece_available?(seat)
 
       playable_cards(seat).each do |card|
         if card.effects.any? { |e| e.op == :time_warp }
@@ -172,6 +196,7 @@ module BakuganEngine
       case option[:kind]
       when :skip then skip(seat)
       when :open_gate then open_gate(seat)
+      when :bring_in then bring_in(seat)
       when :ability
         play_ability(seat, option[:card], target_move: option[:target_move], warp_to: option[:warp_to])
       else raise ArgumentError, "unknown option: #{option[:kind]}"
@@ -208,6 +233,7 @@ module BakuganEngine
         case entry[:kind].to_sym
         when :skip then skip(seat)
         when :open_gate then open_gate(seat)
+        when :bring_in then bring_in(seat)
         when :ability
           play_ability(seat, entry[:card_id], target_move: entry[:target_move], warp_to: entry[:warp_to])
         else raise ArgumentError, "unknown move kind: #{entry[:kind]}"
@@ -257,6 +283,11 @@ module BakuganEngine
       @abilities_used[seat] += card.counts_as
       @attacks_used[seat] += 1 if card.attack?
       @played_ids[seat] << card.id
+    end
+
+    def support_card?(seat, card)
+      piece = @supports[seat]
+      !piece.nil? && piece.cards.any? { |c| c.id == card.id }
     end
 
     def default_nullify_target(seat)
@@ -328,7 +359,10 @@ module BakuganEngine
     def wrap_up_action
       # Opening the Gate Card is an action too, so a closed Gate Card keeps the battle alive.
       gate_openable = @ledger.gate && @ledger.gate_state == :closed
-      return finish_by_comparison(:caps_exhausted) if !gate_openable && SEATS.none? { |s| playable_cards(s).any? }
+      piece_left = SEATS.any? { |s| piece_available?(s) }
+      if !gate_openable && !piece_left && SEATS.none? { |s| playable_cards(s).any? }
+        return finish_by_comparison(:caps_exhausted)
+      end
 
       @actions_left -= 1
       if @actions_left <= 0

@@ -22,8 +22,9 @@ class RoundSession
   end
 
   # units: { game_player => owned_bakugan }, one main Bakugan for each player.
-  def self.start!(game:, setter:, gate_card:, units:)
-    check_can_start!(game, setter, gate_card, units)
+  # supports: { game_player => owned_support_piece }, optional, one per player at most.
+  def self.start!(game:, setter:, gate_card:, units:, supports: {})
+    check_can_start!(game, setter, gate_card, units, supports)
 
     round = nil
     ApplicationRecord.transaction do
@@ -31,10 +32,13 @@ class RoundSession
       round = Round.create!({ :game => game, :number => number, :setter => setter, :gate_card => gate_card })
 
       units.each do |game_player, owned_bakugan|
+        piece = supports[game_player]
         round_player = RoundPlayer.create!({ :round => round, :game_player => game_player })
         RoundUnit.create!({ :round_player => round_player, :owned_bakugan => owned_bakugan, :role => "main",
                             :base_g_power => owned_bakugan.bakugan.base_g_power,
                             :card_pool => catalog_pool(owned_bakugan).map(&:to_h),
+                            :owned_support_piece => piece,
+                            :support_snapshot => piece && piece.support_piece.to_engine_piece.to_h,
                             :current_g_power => owned_bakugan.bakugan.base_g_power })
       end
     end
@@ -45,7 +49,7 @@ class RoundSession
   end
 
   # The rules of who may start a round, with what.
-  def self.check_can_start!(game, setter, gate_card, units)
+  def self.check_can_start!(game, setter, gate_card, units, supports = {})
     fail_start("the game is over") unless game.status == "active"
     fail_start("the last round is still being played") if game.current_round
     fail_start("it is the other player's turn to set the Gate Card") unless setter == game.next_setter
@@ -58,6 +62,13 @@ class RoundSession
     units.each do |game_player, owned_bakugan|
       fail_start("#{owned_bakugan.bakugan.name} isn't owned by #{game_player.user.username}") if owned_bakugan.user_id != game_player.user_id
       fail_start("a Trap can't be the main Bakugan") if owned_bakugan.bakugan.trap?
+    end
+
+    supports.each do |game_player, owned_piece|
+      unit = units.fetch(game_player) { fail_start("that player isn't in this round") }
+      unless owned_piece.owned_bakugan_id == unit.id
+        fail_start("#{owned_piece.support_piece.name} isn't attached to #{unit.bakugan.name}")
+      end
     end
   end
 
@@ -104,7 +115,7 @@ class RoundSession
 
   # --- acting -----------------------------------------------------------
 
-  # kind: "skip", "open_gate" or "ability"
+  # kind: "skip", "open_gate", "bring_in" (the support piece) or "ability"
   def act!(game_player, kind:, ability_id: nil, target_move: nil, warp_to: nil)
     seat = seat_of(game_player)
     raise BakuganEngine::IllegalMove, "it is not your turn" unless seat == battle.current_seat
@@ -145,6 +156,7 @@ class RoundSession
   def rebuild_battle
     units = {}
     pools = {}
+    supports = {}
     gate = round.gate_card&.to_engine_gate
 
     BakuganEngine::SEATS.each do |seat|
@@ -152,9 +164,10 @@ class RoundSession
       units[seat] = unit.to_engine_unit(seat)
       # Order matters: the hand is drawn from the seed, so the pool must come in a fixed order.
       pools[seat] = pool_for(unit)
+      supports[seat] = BakuganEngine::SupportPiece.from_h(unit.support_snapshot) if unit.support_snapshot.present?
     end
 
-    battle = BakuganEngine::BattleSetup.build(units: units, pools: pools, gate: gate, seed: seed)
+    battle = BakuganEngine::BattleSetup.build(units: units, pools: pools, gate: gate, seed: seed, supports: supports)
     battle.replay(saved_entries)
   end
 
@@ -206,7 +219,8 @@ class RoundSession
 
   def sync_units!
     BakuganEngine::SEATS.each do |seat|
-      unit_for(seat).update!({ :current_g_power => battle.power(seat) })
+      merged = battle.ledger.piece_active?(seat) ? battle.supports[seat].power : 0
+      unit_for(seat).update!({ :current_g_power => battle.power(seat), :piece_g_power => merged })
     end
   end
 
