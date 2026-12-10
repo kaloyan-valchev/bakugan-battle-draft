@@ -72,6 +72,7 @@ module BakuganEngine
       return false if @abilities_used[seat] + card.counts_as > MAX_ABILITIES
       return false if card.fusion? && !@played_ids[seat].include?(card.fusion_of)
       return false if card.conditional? && !Conditions.met?(card.condition_key, self, seat)
+      return false unless unlocked_by_gate?(card)
 
       card.effects.all? do |effect|
         case effect.op
@@ -80,6 +81,16 @@ module BakuganEngine
         else true
         end
       end
+    end
+
+    # A card tied to Gate Cards (a higher support-piece level) is playable only
+    # while the round's Gate Card is one of them, opened, and not nullified.
+    # Checked live, for both players, whoever set the Gate Card.
+    def unlocked_by_gate?(card)
+      return true if card.unlock_gate_ids.empty?
+
+      gate = @ledger.gate
+      !gate.nil? && @ledger.gate_state == :open && card.unlock_gate_ids.include?(gate.id)
     end
 
     def playable_cards(seat)
@@ -298,7 +309,9 @@ module BakuganEngine
     end
 
     def wrap_up_action
-      return finish_by_comparison(:caps_exhausted) if SEATS.none? { |s| playable_cards(s).any? }
+      # Opening the Gate Card is an action too, so a closed Gate Card keeps the battle alive.
+      gate_openable = @ledger.gate && @ledger.gate_state == :closed
+      return finish_by_comparison(:caps_exhausted) if !gate_openable && SEATS.none? { |s| playable_cards(s).any? }
 
       @actions_left -= 1
       if @actions_left <= 0

@@ -1,4 +1,5 @@
 require_relative "helper"
+require "json"
 
 describe HandBuilder do
   def pool(attack: 4, defense: 4, spell: 4)
@@ -96,5 +97,15 @@ describe HandBuilder do
     hand = HandBuilder.everything(cards)
     _(hand.cards.map(&:id).sort).must_equal [1, 2, 3]
     _(hand.reserve).must_be_empty
+  end
+end
+
+describe "Card#to_h" do
+  it "round-trips a card through plain data" do
+    original = Card.new(id: 4, name: "Mirror", categories: [:defense, :attack], condition_key: :ahead,
+                        unlock_gate_ids: [2], counts_as: 2,
+                        effects: [Effect.new(op: :nullify_ability), Effect.new(op: :subtract, amount: 80)])
+    copy = Card.from_h(JSON.parse(JSON.generate(original.to_h)))
+    _(copy.to_h).must_equal original.to_h
   end
 end

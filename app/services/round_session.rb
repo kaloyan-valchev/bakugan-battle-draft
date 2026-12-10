@@ -13,6 +13,11 @@
 class RoundSession
   attr_reader :round, :battle
 
+  # The cards a Bakugan brings today, in a fixed order (the hand is dealt from it).
+  def self.catalog_pool(owned_bakugan)
+    owned_bakugan.bakugan.abilities.includes(:effects, :gate_unlocks).order(:id).map(&:to_engine_card)
+  end
+
   # units: { game_player => owned_bakugan }, one main Bakugan for each player.
   def self.start!(game:, setter:, gate_card:, units:)
     round = nil
@@ -24,6 +29,7 @@ class RoundSession
         round_player = RoundPlayer.create!({ :round => round, :game_player => game_player })
         RoundUnit.create!({ :round_player => round_player, :owned_bakugan => owned_bakugan, :role => "main",
                             :base_g_power => owned_bakugan.bakugan.base_g_power,
+                            :card_pool => catalog_pool(owned_bakugan).map(&:to_h),
                             :current_g_power => owned_bakugan.bakugan.base_g_power })
       end
     end
@@ -118,11 +124,20 @@ class RoundSession
       unit = unit_for(seat)
       units[seat] = unit.to_engine_unit(seat)
       # Order matters: the hand is drawn from the seed, so the pool must come in a fixed order.
-      pools[seat] = unit.owned_bakugan.bakugan.abilities.includes(:effects).order(:id).map(&:to_engine_card)
+      pools[seat] = pool_for(unit)
     end
 
     battle = BakuganEngine::BattleSetup.build(units: units, pools: pools, gate: gate, seed: seed)
     battle.replay(saved_entries)
+  end
+
+  # The unit's cards as they were when the round started (saved data, in order).
+  # Rounds saved before this existed fall back to the live catalog.
+  def pool_for(unit)
+    saved = unit.card_pool
+    return saved.map { |data| BakuganEngine::Card.from_h(data) } if saved.present?
+
+    self.class.catalog_pool(unit.owned_bakugan)
   end
 
   # The saved moves, as the plain data the engine can replay.

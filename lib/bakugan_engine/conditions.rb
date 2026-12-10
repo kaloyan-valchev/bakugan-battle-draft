@@ -2,6 +2,12 @@ module BakuganEngine
   # Card conditions. Each card names its own rule with a condition_key; keys
   # are added here one at a time as cards need them.
   module Conditions
+    KEYS = [:opponent_over_400, :ahead, :behind].freeze
+
+    def self.known?(key)
+      KEYS.include?(key&.to_sym)
+    end
+
     def self.met?(key, battle, seat)
       opponent = BakuganEngine.opponent_of(seat)
 

@@ -364,3 +364,40 @@ describe Battle do
     end
   end
 end
+
+describe "Gate Card availability and rule edge cases" do
+  let(:gate) { GateCard.new(id: 7, name: "Reactor", element: :pyrus, bonus: 50) }
+
+  it "does not end the battle on exhausted caps while the Gate Card is still closed" do
+    b = battle(gate: gate, p1_hand: [], p2_hand: [])
+    b.skip(:p2)
+    _(b.finished?).must_equal false
+    b.open_gate(:p1)
+    _(b.finished?).must_equal true
+    _(b.result.reason).must_equal :caps_exhausted
+  end
+
+  it "keeps a Gate-unlocked card unplayable until its Gate Card is open, for either player" do
+    level2 = card(1, [:spell], [fx(:add, amount: 100)], unlock_gate_ids: [7])
+    b = battle(gate: gate, p1_hand: [spare(2)], p2_hand: [level2])
+    _(b.playable?(:p2, level2)).must_equal false
+    b.skip(:p2)
+    b.open_gate(:p1)
+    _(b.playable?(:p2, level2)).must_equal true
+  end
+
+  it "makes a Gate-unlocked card unplayable again once the Gate Card is nullified" do
+    level2 = card(1, [:spell], [fx(:add, amount: 100)], unlock_gate_ids: [7])
+    negate = card(3, [:spell], [fx(:nullify_gate)])
+    b = battle(gate: gate, p1_hand: [spare(2)], p2_hand: [level2, negate])
+    b.skip(:p2)
+    b.open_gate(:p1)
+    b.play_ability(:p1, spare(2)) if b.playable?(:p1, spare(2))
+    b.play_ability(:p2, negate) if b.current_seat == :p2
+    _(b.playable?(:p2, level2)).must_equal false
+  end
+
+  it "rejects a card whose condition the engine does not know" do
+    _ { card(1, [:attack], [], condition_key: :moon_phase) }.must_raise ArgumentError
+  end
+end

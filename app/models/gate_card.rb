@@ -13,6 +13,6 @@ class GateCard < ApplicationRecord
   has_many(:rounds, class_name: "Round", foreign_key: "gate_card_id")
 
   def to_engine_gate
-    BakuganEngine::GateCard.new(name: name, element: element, bonus: bonus_g_power)
+    BakuganEngine::GateCard.new(id: id, name: name, element: element, bonus: bonus_g_power)
   end
 end

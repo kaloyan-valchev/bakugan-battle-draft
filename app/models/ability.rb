@@ -10,6 +10,7 @@ class Ability < ApplicationRecord
   validate(:has_a_category)
   validate(:primary_category_is_one_of_its_categories)
   validate(:gate_negation_is_a_spell)
+  validate(:condition_key_is_known)
 
   belongs_to(:bakugan, class_name: "Bakugan", foreign_key: "bakugan_id", optional: true, inverse_of: :abilities)
   belongs_to(:support_piece, class_name: "SupportPiece", foreign_key: "support_piece_id", optional: true, inverse_of: :abilities)
@@ -52,7 +53,8 @@ class Ability < ApplicationRecord
       effects: effects.map(&:to_engine_effect),
       counts_as: counts_as,
       fusion_of: base_ability_id,
-      condition_key: condition_key.presence
+      condition_key: condition_key.presence,
+      unlock_gate_ids: gate_unlocks.map(&:gate_card_id)
     )
   end
 
@@ -73,6 +75,12 @@ class Ability < ApplicationRecord
     unless categories.include?(primary_category.to_sym)
       errors.add(:primary_category, "must be one of the card's categories")
     end
+  end
+
+  def condition_key_is_known
+    return if condition_key.blank? || BakuganEngine::Conditions.known?(condition_key)
+
+    errors.add(:condition_key, "is not a rule the engine knows")
   end
 
   # Rule: anything that negates a Gate Card is a spell.
