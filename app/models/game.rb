@@ -39,4 +39,20 @@ class Game < ApplicationRecord
   def current_round
     rounds.find_by({ :status => "active" })
   end
+
+  def game_player_for(user)
+    game_players.find_by({ :user_id => user.id })
+  end
+
+  def opponent_player_of(user)
+    game_players.where.not({ :user_id => user.id }).first
+  end
+
+  def includes_user?(user)
+    game_players.exists?({ :user_id => user.id })
+  end
+
+  def against_computer?
+    game_players.joins(:user).exists?({ :users => { :is_computer => true } })
+  end
 end

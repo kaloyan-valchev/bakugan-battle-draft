@@ -40,7 +40,13 @@
           <% if current_user.present? %>
             <ul>
               <li>
+                <a href="/games">My games</a>
+              </li>
+              <li>
                 <a href="/users/edit">Edit profile</a>
+              </li>
+              <li>
+                <%= button_to("Sign out", destroy_user_session_path, { :method => :delete, :class => "nav-link" }) %>
               </li>
             </ul>
           <% else %>
@@ -50,15 +56,6 @@
               </li>
               <li>
                 <a href="/users/sign_in">Sign in</a>
-              </li>
-              <li>
-                <form action="/users/sign_out" method="post">
-                  <input type="hidden" name="_method" value="delete">
-
-                  <button type="submit" class="nav-link">
-                    Sign out
-                  </button>
-                </form>
               </li>
             </ul>
           <% end %>

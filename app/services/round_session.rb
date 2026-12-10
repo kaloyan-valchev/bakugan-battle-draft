@@ -128,6 +128,7 @@ class RoundSession
     @players.fetch(seat).round_units.sort_by { |unit| [unit.role == "main" ? 0 : 1, unit.id] }
   end
 
+  # A round unit by id (the engine's unit ids are these ids).
   def round_unit(unit_id)
     BakuganEngine::SEATS.flat_map { |seat| units_for(seat) }.detect { |unit| unit.id == unit_id }
   end

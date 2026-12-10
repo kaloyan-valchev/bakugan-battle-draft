@@ -1,0 +1,58 @@
+<h1>Pick your roster for round <%= @game.rounds.count + 1 %></h1>
+<p>Your pick stays secret until both players have chosen. You bring one main Bakugan and at most one add-on: a support piece, a Trap, or a second Bakugan.</p>
+
+<% if @bakugans.empty? %>
+  <p>You don't own any Bakugan yet. (The catalog needs seeding: <code>bin/rails db:seed</code>.)</p>
+<% else %>
+  <%= form_with(url: "/games/#{@game.id}/picks", method: :post) do %>
+    <div class="card">
+      <header>Main Bakugan</header>
+      <% @bakugans.reject { |owned| owned.bakugan.trap? }.each_with_index do |owned, index| %>
+        <p>
+          <label>
+            <input type="radio" name="main" value="<%= owned.id %>" <%= "checked" if index.zero? %>>
+            <%= owned.bakugan.name %> (<%= owned.bakugan.element %>, <%= owned.bakugan.base_g_power %> G)
+          </label>
+        </p>
+      <% end %>
+    </div>
+
+    <div class="card">
+      <header>Add-on</header>
+      <p><label><input type="radio" name="add_on" value="none" checked> None</label></p>
+      <% @bakugans.each do |owned| %>
+        <% owned.owned_support_pieces.each do |owned_piece| %>
+          <p>
+            <label>
+              <input type="radio" name="add_on" value="piece:<%= owned_piece.id %>">
+              <%= owned_piece.support_piece.name %> (support piece for <%= owned.bakugan.name %>, +<%= owned_piece.support_piece.base_g_power %> G)
+            </label>
+          </p>
+        <% end %>
+        <p>
+          <label>
+            <input type="radio" name="add_on" value="unit:<%= owned.id %>">
+            <%= owned.bakugan.name %> (<%= owned.bakugan.trap? ? "Trap" : "second Bakugan" %>, <%= owned.bakugan.base_g_power %> G)
+          </label>
+        </p>
+      <% end %>
+      <p><small>A piece only works with the main Bakugan it fits. A Bakugan can't be both main and add-on.</small></p>
+    </div>
+
+    <% if @setting %>
+      <div class="card">
+        <header>Gate Card (you set it this round)</header>
+        <% @gate_cards.each_with_index do |owned_gate, index| %>
+          <p>
+            <label>
+              <input type="radio" name="gate_card" value="<%= owned_gate.gate_card_id %>" <%= "checked" if index.zero? %>>
+              <%= owned_gate.gate_card.name %> (<%= owned_gate.gate_card.element || "no attribute" %>, +<%= owned_gate.gate_card.bonus_g_power %> G)
+            </label>
+          </p>
+        <% end %>
+      </div>
+    <% end %>
+
+    <div class="actions"><button type="submit">Lock in roster</button></div>
+  <% end %>
+<% end %>

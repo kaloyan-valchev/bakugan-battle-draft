@@ -26,7 +26,25 @@ class User < ApplicationRecord
 
   validates(:username, presence: true, uniqueness: true)
 
+  after_create(:grant_starter_collection)
+
+  # The computer opponent: a normal user the game treats like any other player.
+  def self.computer
+    user = find_or_create_by!({ :email => "computer@bakugan.local" }) do |u|
+      u.username = "Computer"
+      u.password = SecureRandom.hex(16)
+      u.is_computer = true
+    end
+    StarterCollection.grant!(user)
+    user
+  end
+
   # The computer opponent is just a user with is_computer = true.
+
+  def grant_starter_collection
+    StarterCollection.grant!(self)
+  end
+  private(:grant_starter_collection)
 
   has_many(:owned_bakugans, class_name: "OwnedBakugan", foreign_key: "user_id")
   has_many(:bakugans, through: :owned_bakugans, source: :bakugan)

@@ -1,0 +1,37 @@
+<h1>Your games</h1>
+
+<div class="card">
+  <header>Start a game</header>
+  <%= form_with(url: "/games", method: :post) do %>
+    <div class="field">
+      <p><label for="other_username">Another player's username (leave blank to play the computer)</label></p>
+      <p><input type="text" name="other_username" id="other_username" placeholder="username"></p>
+    </div>
+    <div class="actions">
+      <button type="submit">Start game</button>
+    </div>
+  <% end %>
+</div>
+
+<% if @games.empty? %>
+  <p>No games yet.</p>
+<% else %>
+  <table>
+    <thead>
+      <tr><th>Game</th><th>Against</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+      <% @games.each do |game| %>
+        <% other = game.opponent_player_of(current_user) %>
+        <tr>
+          <td>#<%= game.id %></td>
+          <td><%= other.user.username %></td>
+          <td>
+            <%= game.status == "finished" ? (game.winner == current_user ? "You won" : (game.winner ? "You lost" : "Draw")) : "In progress" %>
+          </td>
+          <td><a href="/games/<%= game.id %>">Open</a></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% end %>

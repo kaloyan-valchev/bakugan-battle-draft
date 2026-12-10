@@ -1,0 +1,41 @@
+<h1>Game #<%= @game.id %> against <%= @opponent.username %></h1>
+
+<div class="card">
+  <header>Life Gauges</header>
+  <% @game.game_players.includes(:user).each do |game_player| %>
+    <p>
+      <strong><%= game_player.user.username %><%= " (you)" if game_player.user == current_user %></strong>:
+      <%= game_player.life_gauge %> / <%= BakuganEngine::STARTING_LIFE %>
+    </p>
+  <% end %>
+</div>
+
+<% if @game.status == "finished" %>
+  <p>
+    <strong>
+      <%= @game.winner.nil? ? "The game ended in a draw." : "#{@game.winner.username} won the game." %>
+    </strong>
+  </p>
+<% elsif @round %>
+  <p><a href="/rounds/<%= @round.id %>">Go to round <%= @round.number %></a></p>
+<% else %>
+  <p>
+    Round <%= @game.rounds.count + 1 %>:
+    <%= @setter.user == current_user ? "you set the Gate Card" : "#{@setter.user.username} sets the Gate Card" %>.
+  </p>
+  <% if @i_picked %>
+    <p>Your roster is locked in. Waiting for <%= @opponent.username %>.</p>
+    <div data-controller="poll"></div>
+  <% else %>
+    <p><a href="/games/<%= @game.id %>/picks/new">Pick your roster</a></p>
+  <% end %>
+<% end %>
+
+<% if @finished_rounds.any? %>
+  <h2>Past rounds</h2>
+  <ul>
+    <% @finished_rounds.each do |round| %>
+      <li><a href="/rounds/<%= round.id %>">Round <%= round.number %></a> (ended: <%= round.ended_reason.to_s.humanize.downcase %>)</li>
+    <% end %>
+  </ul>
+<% end %>
