@@ -2,10 +2,9 @@ module BakuganEngine
   # The Gate Card in play. Its bonus applies to every unit sharing its element.
   #
   # It can also have effects of its own, which resolve when it is opened, just like the
-  # effects of an ability card. By default they act for the player who SET the Gate Card
-  # ("self" is the setter, "opponent" is the setter's opponent), whoever opens it. An
-  # effect can say `params: { "for" => "opener" }` to act for the player who opens it
-  # instead. Nullifying the Gate Card (or Time Warp) takes all of this away again.
+  # effects of an ability card. Only the player who SET the Gate Card can open it, and the
+  # effects act for them ("self" is the setter, "opponent" is the setter's opponent).
+  # Nullifying the Gate Card (or Time Warp) takes all of this away again.
   #
   # Gate effects can't nullify, time warp, or bring back cards: only G-Power changes,
   # halving, blocks, detaching, multiplying and reviving units.

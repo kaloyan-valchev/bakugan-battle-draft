@@ -29,9 +29,8 @@ module ApplicationHelper
   # acts for named (the setter, or whoever opens it).
   def gate_effects_text(gate, setter_name, other_name)
     gate.effects.map do |effect|
-      opener = (effect.params || {})["for"] == "opener"
-      actor = opener ? "whoever opens it" : setter_name
-      rival = opener ? "the other player" : other_name
+      actor = setter_name
+      rival = other_name
       target = effect.side == "self" ? actor : rival
       amount = effect.formula_key.present? ? effect.formula_key.humanize.downcase : effect.amount
 

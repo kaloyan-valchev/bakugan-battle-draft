@@ -79,7 +79,11 @@ Stormwing in the seeds uses all four.
 
 ## Gate Cards with effects
 
-A Gate Card has an attribute bonus and can also have effects of its own (`effects` with `gate_card_id`). They resolve when the card is opened, like an ability's effects, and they act **for the player who set the Gate Card**, whoever opens it ("self" is the setter, "opponent" is the setter's opponent). An effect can say `"for" => "opener"` in its params to act for whoever opens it instead (Hush Gate blocks the opener's attacks). Nullifying the Gate Card or Time Warp takes every effect away with the bonus. A Gate Card can use add, subtract, transfer, set, halve_incoming, block, detach, multiply and revive; it can't nullify or time warp. The Gate Card is saved with the round (`rounds.gate_snapshot`), the computer can't see a closed Gate Card the human set, and the setter (only) sees its effect text while it is face down.
+A Gate Card has an attribute bonus and can also have effects of its own (`effects` with `gate_card_id`). **Only the player who set the Gate Card can open it.** The effects resolve when it is opened, like an ability's effects, and act for the setter ("self" is the setter, "opponent" is the setter's opponent). Nullifying the Gate Card or Time Warp takes every effect away with the bonus. A Gate Card can use add, subtract, transfer, set, halve_incoming, block, detach, multiply and revive; it can't nullify or time warp. The Gate Card is saved with the round (`rounds.gate_snapshot`), the computer can't see a closed Gate Card the human set, and the setter (only) sees its effect text while it is face down.
+
+## Capturing Bakugan is optional
+
+When a game starts, the creator says whether capture is allowed, and the other player is asked on the game page. Rosters can't be picked until both have answered (the computer always says yes). Capture only happens if both said yes. With capture off, a big margin only costs Life Gauge, and the game ends only when a Life Gauge reaches 0.
 
 ## Numbers come in multiples of 50
 

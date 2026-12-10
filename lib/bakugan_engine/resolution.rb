@@ -7,7 +7,8 @@ module BakuganEngine
     # results: things that respond to `loser` (a seat or nil) and `margin`.
     # One entry for a 1v1 battle, or one per matched pair in a multi-unit round.
     # gauges:  { p1: 500, p2: 500 }
-    def self.settle(results, gauges)
+    # capture: false turns capturing off; a big margin then only costs Life Gauge.
+    def self.settle(results, gauges, capture: true)
       gauges = gauges.dup
       captured_seats = []
       captured_unit_ids = []
@@ -16,7 +17,7 @@ module BakuganEngine
         next if r.loser.nil? || r.margin <= 0
 
         gauges[r.loser] = [gauges[r.loser] - r.margin, 0].max
-        next unless r.margin >= CAPTURE_MARGIN
+        next unless capture && r.margin >= CAPTURE_MARGIN
 
         captured_seats << r.loser
         captured_unit_ids.concat(Array(r.loser_unit)) if r.respond_to?(:loser_unit) && r.loser_unit

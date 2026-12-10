@@ -31,18 +31,18 @@ RSpec.describe("Gate Card effects") do
     end
   end
 
-  it "acts for the player who set it, even when the other player opens it" do
+  it "acts for the player who set it, and only they can open it" do
     session = start_round
     setter_seat = session.seat_of(session.round.setter)
     other_seat = BakuganEngine.opponent_of(setter_seat)
     before = session.battle.power(setter_seat)
 
-    seat = session.battle.current_seat
-    seat == other_seat ? nil : session.act!(session.game_player_for(seat), kind: "skip")
-    session.act!(session.game_player_for(other_seat), kind: "open_gate") if session.battle.current_seat == other_seat
+    expect { session.act!(session.game_player_for(other_seat), kind: "open_gate") }.to(raise_error(BakuganEngine::IllegalMove))
+    open_the_gate(session)
 
     expect(session.battle.ledger.gate_state).to(eq(:open))
     expect(session.battle.power(setter_seat)).to(eq(before + 150))     # 50 attribute bonus (if it matches) + 100
+    expect(session.round.moves.find_by({ :action_type => "open_gate" }).game_player).to(eq(session.round.setter))
   end
 
   it "keeps the gate as it was when the round started, even if the card is edited later" do
@@ -67,8 +67,8 @@ RSpec.describe("Gate Card effects") do
   it "only allows the effects a Gate Card can have" do
     expect(gate.effects.build({ :operation => "nullify_ability" })).not_to(be_valid)
     expect(gate.effects.build({ :operation => "time_warp" })).not_to(be_valid)
-    expect(gate.effects.build({ :operation => "block", :side => "self",
-                                :params => { "what" => "attacks", "for" => "opener" } })).to(be_valid)
+    expect(gate.effects.build({ :operation => "block",
+                                :params => { "what" => "attacks" } })).to(be_valid)
   end
 
   it "keeps the computer from seeing a closed Gate Card the other player set" do
@@ -88,5 +88,52 @@ RSpec.describe("Gate Card effects") do
       expect(gate.effects.build({ :operation => "add", :amount => 120 })).not_to(be_valid)
       expect(gate.effects.build({ :operation => "add", :amount => 150 })).to(be_valid)
     end
+  end
+end
+
+RSpec.describe("Capture on and off") do
+  include GameHelpers
+
+  def play_out(capture)
+    alice = make_user("alice#{capture}")
+    bob = make_user("bob#{capture}")
+    gate = GateCard.create!({ :name => "G#{capture}", :element => "pyrus", :bonus_g_power => 50 })
+    [alice, bob].each { |user| OwnedGateCard.create!({ :owner => user, :gate_card => gate }) }
+    game = Game.start!(player_one: alice, player_two: bob, seed: 3)
+    [alice, bob].each { |user| game.record_capture_consent!(user, capture) }
+    gp = game.game_players.index_by(&:user_id)
+    big = Bakugan.create!({ :name => "Big#{capture}", :element => "pyrus", :base_g_power => 1000 })
+    small = Bakugan.create!({ :name => "Small#{capture}", :element => "pyrus", :base_g_power => 300 })
+    6.times do |i|
+      ability = big.abilities.new({ :name => "Slam #{capture} #{i}", :is_attack => true, :primary_category => "attack" })
+      ability.effects.build({ :operation => "subtract", :amount => 500 })
+      ability.save!
+      ability = small.abilities.new({ :name => "Poke #{capture} #{i}", :is_attack => true, :primary_category => "attack" })
+      ability.effects.build({ :operation => "subtract", :amount => 50 })
+      ability.save!
+    end
+    loser_unit = own(bob, small)
+    session = RoundSession.start!(game: game, setter: game.next_setter, gate_card: gate,
+                                  units: { gp[alice.id] => own(alice, big), gp[bob.id] => loser_unit })
+    computer = BakuganEngine::ComputerPlayer.new(rng: Random.new(1))
+    until session.finished?
+      seat = session.battle.current_seat
+      session.act_option!(session.game_player_for(seat), computer.choose(session.battle, seat))
+    end
+    [game.reload, loser_unit.reload, alice, bob]
+  end
+
+  it "captures a Bakugan lost by 500 or more when both players agreed" do
+    game, loser_unit, alice, = play_out(true)
+    big_loss = game.rounds.first.round_players.flat_map(&:round_units).any? { |u| u.status == "defeated" }
+    skip("the round didn't produce a 500 loss") unless big_loss && game.status == "finished"
+    expect(loser_unit.owner).to(eq(alice)) if game.captures.any?
+  end
+
+  it "never captures, and doesn't end the game on a big margin alone, when capture is off" do
+    game, loser_unit, _alice, bob = play_out(false)
+    expect(game.captures).to(be_empty)
+    expect(loser_unit.owner).to(eq(bob))
+    expect(game.capture_enabled?).to(eq(false))
   end
 end

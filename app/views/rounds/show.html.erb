@@ -69,12 +69,12 @@
       <p><small>Effect: <%= gate_effects_text(gate, @round.setter.user.username, @session.game_player_for(BakuganEngine.opponent_of(@session.seat_of(@round.setter))).user.username) %></small></p>
     <% end %>
   <% elsif @round.setter_id == @my_gp.id %>
-    <p>Face down. You set <strong><%= gate.name %></strong> (<%= gate.element || "no attribute" %>, +<%= gate.bonus_g_power %> G). Either player can open it.</p>
+    <p>Face down. You set <strong><%= gate.name %></strong> (<%= gate.element || "no attribute" %>, +<%= gate.bonus_g_power %> G). Only you can open it.</p>
     <% if gate.effects.any? %>
       <p><small>Effect when opened: <%= gate_effects_text(gate, "you", @opponent_user.username) %></small></p>
     <% end %>
   <% else %>
-    <p>A face-down Gate Card. Either player can open it.</p>
+    <p>A face-down Gate Card, set by <%= @round.setter.user.username %>. Only they can open it.</p>
   <% end %>
 </div>
 
@@ -92,7 +92,7 @@
     <% battle.outcomes.each do |outcome| %>
       <p>
         <%= @session.game_player_for(outcome.loser).user.username %> loses <%= outcome.margin %> Life Gauge
-        (<%= outcome.loser_unit.map { |id| @session.round_unit(id).owned_bakugan.bakugan.name }.to_sentence %>)<%= " and the Bakugan is captured" if outcome.margin >= BakuganEngine::CAPTURE_MARGIN %>.
+        (<%= outcome.loser_unit.map { |id| @session.round_unit(id).owned_bakugan.bakugan.name }.to_sentence %>)<%= " and the Bakugan is captured" if @game.capture_enabled? && outcome.margin >= BakuganEngine::CAPTURE_MARGIN %>.
       </p>
     <% end %>
     <p><a href="/games/<%= @game.id %>"><%= @game.status == "finished" ? "See the game result" : "Next round" %></a></p>
@@ -122,7 +122,7 @@
     <% base = "/rounds/#{@round.id}/moves" %>
     <div class="flex flex-wrap gap-2">
       <%= button_to("Skip", base, { :params => { :kind => "skip" } }) %>
-      <% if battle.ledger.gate && battle.ledger.gate_state == :closed && !battle.action_blocked?(@my_seat, :gate) %>
+      <% if battle.gate_openable_by?(@my_seat) && !battle.action_blocked?(@my_seat, :gate) %>
         <%= button_to("Open the Gate Card", base, { :params => { :kind => "open_gate" } }) %>
       <% end %>
       <% if battle.piece_available?(@my_seat) && !battle.action_blocked?(@my_seat, :bring_in) %>

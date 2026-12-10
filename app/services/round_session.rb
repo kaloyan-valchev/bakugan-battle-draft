@@ -352,14 +352,15 @@ class RoundSession
   def settle!
     result = battle.result
     gauges = BakuganEngine::SEATS.to_h { |seat| [seat, game_player_for(seat).life_gauge] }
-    settlement = BakuganEngine::Resolution.settle(battle.outcomes, gauges)
+    settlement = BakuganEngine::Resolution.settle(battle.outcomes, gauges, capture: round.game.capture_enabled?)
 
     BakuganEngine::SEATS.each do |seat|
       game_player_for(seat).update!({ :life_gauge => settlement.gauges[seat] })
     end
     round.update!({ :status => "finished", :ended_reason => result.reason.to_s })
 
-    battle.outcomes.select { |o| o.margin >= BakuganEngine::CAPTURE_MARGIN }.each do |outcome|
+    capturing = round.game.capture_enabled? ? battle.outcomes.select { |o| o.margin >= BakuganEngine::CAPTURE_MARGIN } : []
+    capturing.each do |outcome|
       winner = game_player_for(BakuganEngine.opponent_of(outcome.loser)).user
       outcome.loser_unit.each do |unit_id|
         round_unit(unit_id).owned_bakugan.captured_by!(winner, game: round.game, margin: outcome.margin)

@@ -17,9 +17,6 @@ module BakuganEngine
   # `amount` is a fixed number. `formula` names a calculation instead
   # (see Formulas), for amounts that depend on the situation.
   #
-  # Any effect on a Gate Card may add `for`: "setter" (default) or "opener", saying whose
-  # side "self" is when the Gate Card is opened.
-  #
   # The last four are open-ended, so each card says exactly what it means with `params`
   # (plain keys, so it can be saved as JSON):
   #
@@ -54,7 +51,6 @@ module BakuganEngine
     BLOCK_WHAT = %w[abilities attacks defenses spells gate bring_in throw combine].freeze
     REVIVE_WHAT = %w[card unit].freeze
     MULTIPLY_OF = %w[own_last opponent_last power].freeze
-    FOR = %w[setter opener].freeze
 
     attr_reader :op, :side, :amount, :formula, :scope, :params
 
@@ -88,8 +84,6 @@ module BakuganEngine
     end
 
     def validate_params!
-      raise ArgumentError, "`for` must be setter or opener" unless FOR.include?(param(:for, "setter"))
-
       case op
       when :block
         raise ArgumentError, "block needs a `what`" if what_list.empty?

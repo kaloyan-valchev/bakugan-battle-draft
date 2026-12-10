@@ -77,9 +77,8 @@ add_abilities(stormwing, [
 GateCard.find_or_create_by!({ :name => "Fire Field" }) { |g| g.element = "pyrus"; g.bonus_g_power = 100 }
 GateCard.find_or_create_by!({ :name => "Tide Field" }) { |g| g.element = "aquos"; g.bonus_g_power = 100 }
 
-# Gate Cards with effects of their own. They resolve when the card is opened, for the player
-# who SET it (whoever opens it), unless an effect says `"for" => "opener"`. Nullifying the Gate
-# Card cancels them along with the bonus.
+# Gate Cards with effects of their own. Only the player who SET a Gate Card can open it, and
+# its effects act for them. Nullifying the Gate Card cancels them along with the bonus.
 def add_gate(name, element:, bonus:, effects:)
   gate = GateCard.find_or_create_by!({ :name => name }) do |g|
     g.element = element
@@ -94,7 +93,7 @@ end
 add_gate("Ember Surge", :element => "pyrus", :bonus => 50, :effects => [[:add, { :amount => 100 }]])
 add_gate("Riptide Snare", :element => "aquos", :bonus => 50, :effects => [[:subtract, { :amount => 100 }]])
 add_gate("Hush Gate", :element => nil, :bonus => 0, :effects => [
-  [:block, { :side => "self", :params => { "what" => "attacks", "lasts" => 2, "for" => "opener" } }]
+  [:block, { :params => { "what" => "attacks", "lasts" => 2 } }]
 ])
 add_gate("Iron Veil", :element => "subterra", :bonus => 50, :effects => [[:halve_incoming, {}]])
 

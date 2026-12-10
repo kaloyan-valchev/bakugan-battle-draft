@@ -10,12 +10,32 @@
   <% end %>
 </div>
 
+<div class="card">
+  <header>Capturing Bakugan</header>
+  <% if @game.capture_decided? %>
+    <p>Capture is <strong><%= @game.capture_enabled? ? "on" : "off" %></strong>.
+      <%= @game.capture_enabled? ? "A unit that loses by 500 or more is captured, and that ends the game." : "A big loss only costs Life Gauge. Nobody loses a Bakugan." %></p>
+  <% elsif @game.capture_answered_by?(current_user) %>
+    <p>You said <%= @game.capture_consent[current_user.id.to_s] ? "yes" : "no" %>. Waiting for <%= @opponent.username %> to answer.</p>
+    <div data-controller="poll"></div>
+  <% else %>
+    <p><%= @opponent.username %> wants to play with capture <%= @game.capture_consent[@game.opponent_player_of(current_user).user_id.to_s] ? "on" : "off" %>.
+      If a Bakugan loses a battle by 500 or more, it can be captured (the winner keeps it) and the game ends. Do you allow capture in this game?</p>
+    <div class="flex gap-2">
+      <%= button_to("Yes, allow capture", "/games/#{@game.id}/capture", { :params => { :allow => "yes" } }) %>
+      <%= button_to("No, no capture", "/games/#{@game.id}/capture", { :params => { :allow => "no" } }) %>
+    </div>
+  <% end %>
+</div>
+
 <% if @game.status == "finished" %>
   <p>
     <strong>
       <%= @game.winner.nil? ? "The game ended in a draw." : "#{@game.winner.username} won the game." %>
     </strong>
   </p>
+<% elsif !@game.capture_decided? %>
+  <p>Rosters can be picked once both players have answered the capture question.</p>
 <% elsif @round %>
   <p><a href="/rounds/<%= @round.id %>">Go to round <%= @round.number %></a></p>
 <% else %>

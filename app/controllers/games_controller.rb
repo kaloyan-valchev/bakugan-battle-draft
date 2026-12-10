@@ -19,7 +19,23 @@ class GamesController < ApplicationController
 
     StarterCollection.grant!(opponent)
     game = Game.start!(:player_one => current_user, :player_two => opponent)
-    redirect_to("/games/#{game.id}", { :notice => "Game started. Pick your roster for round 1." })
+    game.record_capture_consent!(current_user, params[:capture] == "1")
+    game.record_capture_consent!(opponent, true) if opponent.is_computer
+    notice = game.capture_decided? ? "Game started. Pick your roster for round 1." : "Game started. #{opponent.username} has to say whether capture is allowed."
+    redirect_to("/games/#{game.id}", { :notice => notice })
+  end
+
+  # Answers the "may Bakugan be captured in this game?" question, once, before round 1.
+  def capture
+    return unless load_game_for_player(params.fetch(:path_id))
+
+    if @game.capture_answered_by?(current_user) || @game.rounds.any?
+      redirect_to("/games/#{@game.id}", { :alert => "That question is already settled." })
+      return
+    end
+
+    @game.record_capture_consent!(current_user, params[:allow] == "yes")
+    redirect_to("/games/#{@game.id}", { :notice => "Thanks. Capture is #{@game.capture_decided? ? (@game.capture_enabled? ? 'on' : 'off') : 'waiting for the other player'}." })
   end
 
   def show

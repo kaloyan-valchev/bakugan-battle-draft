@@ -183,6 +183,17 @@ module BakuganEngine
       !gate.nil? && @ledger.gate_state == :open && card.unlock_gate_ids.include?(gate.id)
     end
 
+    # Only the player who set the Gate Card may open it (a Gate Card with no recorded setter,
+    # as in plain tests, can be opened by either player).
+    def can_open_gate?(seat)
+      gate = @ledger.gate
+      !gate.nil? && (gate.setter.nil? || gate.setter == seat)
+    end
+
+    def gate_openable_by?(seat)
+      can_open_gate?(seat) && @ledger.gate_state == :closed
+    end
+
     # Can this seat still bring its support piece in? (Once per round.)
     def piece_available?(seat)
       !@supports[seat].nil? && @ledger.piece_move(seat).nil?
@@ -259,6 +270,7 @@ module BakuganEngine
       begin_action(seat)
       raise IllegalMove, "there is no Gate Card" unless @ledger.gate
       raise IllegalMove, "the Gate Card can't be opened now" unless @ledger.gate_state == :closed
+      raise IllegalMove, "only the player who set the Gate Card can open it" unless can_open_gate?(seat)
       raise IllegalMove, "opening the Gate Card is blocked" if action_blocked?(seat, :gate)
 
       threats = pending_against(seat)
@@ -353,7 +365,7 @@ module BakuganEngine
 
     def options(seat)
       list = [{ kind: :skip }]
-      list << { kind: :open_gate } if @ledger.gate && @ledger.gate_state == :closed && !action_blocked?(seat, :gate)
+      list << { kind: :open_gate } if gate_openable_by?(seat) && !action_blocked?(seat, :gate)
       list << { kind: :bring_in } if piece_available?(seat) && !action_blocked?(seat, :bring_in)
       list << { kind: :throw } if add_on_available?(seat) && !action_blocked?(seat, :throw)
       list << { kind: :combine } if can_combine?(seat) && !action_blocked?(seat, :combine)
@@ -615,14 +627,14 @@ module BakuganEngine
       @ledger.moves.any? { |m| m.type == :ability && m.seat == owner && @ledger.active?(m) && m.contributions.any? }
     end
 
-    # The Gate Card's own effects, worked out as it opens. Each acts for the setter, or for
-    # whoever opens it if it says so.
+    # The Gate Card's own effects, worked out as it opens. They act for the setter, who is
+    # the only one who can open it.
     def apply_gate_effects(opener, move)
       gate = @ledger.gate
       return if gate.effects.empty?
 
       gate.effects.each do |effect|
-        acting = effect.param(:for, "setter") == "opener" ? opener : gate.setter
+        acting = gate.setter || opener
         one = GateEffectSource.new([effect])
         EffectResolver.apply(move, one, acting, @ledger, gate_context(acting))
         apply_revives(acting, one, move)

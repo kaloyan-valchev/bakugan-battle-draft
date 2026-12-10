@@ -9,45 +9,46 @@ describe "Gate Card effects" do
     card(5, [:spell], [fx(:nullify_gate)])
   end
 
-  # P2 skips; P1 (with the Gate Card to open) is to move.
-  def opened_by(seat, g, p1: 600, p2: 700, p1_hand: [spare(1)], p2_hand: [spare(98)])
-    b = battle(p1: p1, p2: p2, gate: g, p1_hand: p1_hand, p2_hand: p2_hand)
+  # P2 skips, then the setter opens the Gate Card. (P2 moves first in a round.)
+  def opened(g, p1: 600, p2: 700, p1_hand: [spare(1)], p2_hand: [spare(98)], **options)
+    b = battle(p1: p1, p2: p2, gate: g, p1_hand: p1_hand, p2_hand: p2_hand, **options)
     b.skip(:p2)
-    if seat == :p2
-      b.play_ability(:p1, p1_hand.find { |c| c.id == 1 })
-      b.skip(:p1)
-    end
-    b.open_gate(seat)
+    b.open_gate(g.setter)
     b
   end
 
-  it "acts for the player who set the Gate Card, whoever opens it" do
-    g = gate(fx(:add, amount: 100))                       # self = the setter (P1)
-    b = opened_by(:p2, g)
+  it "can only be opened by the player who set it" do
+    g = gate(fx(:add, amount: 100))                       # set by P1
+    b = battle(gate: g, p1_hand: [spare(1)], p2_hand: [spare(98)])
+    _(b.options(:p2).map { |o| o[:kind] }).wont_include :open_gate
+    _ { b.open_gate(:p2) }.must_raise IllegalMove
+    b.skip(:p2)
+    _(b.options(:p1).map { |o| o[:kind] }).must_include :open_gate
+  end
+
+  it "acts for the setter" do
+    b = opened(gate(fx(:add, amount: 100)))
     _(b.power(:p1)).must_equal 700
     _(b.power(:p2)).must_equal 700
+  end
 
-    b = opened_by(:p1, g)
-    _(b.power(:p1)).must_equal 700
+  it "acts for the setter when P2 is the setter too" do
+    g = gate(fx(:add, amount: 100), setter: :p2)
+    b = battle(gate: g, p1_hand: [spare(1)], p2_hand: [spare(98)])
+    b.open_gate(:p2)
+    _(b.power(:p2)).must_equal 800
+    _(b.power(:p1)).must_equal 600
   end
 
   it "can hit the setter's opponent" do
-    g = gate(fx(:subtract, amount: 100))                  # opponent = P2
-    b = opened_by(:p2, g)
+    b = opened(gate(fx(:subtract, amount: 100)))
     _(b.power(:p2)).must_equal 600
     _(b.power(:p1)).must_equal 600
   end
 
-  it "can act for whoever opens it instead" do
-    g = gate(fx(:add, amount: 100, params: { for: "opener" }))
-    _(opened_by(:p2, g).power(:p2)).must_equal 800
-    _(opened_by(:p2, g).power(:p1)).must_equal 600
-    _(opened_by(:p1, g).power(:p1)).must_equal 700
-  end
-
   it "stacks with the attribute bonus" do
-    g = gate(fx(:add, amount: 100), bonus: 50, element: :pyrus)
-    _(opened_by(:p1, g).power(:p1)).must_equal 750
+    b = opened(gate(fx(:add, amount: 100), bonus: 50, element: :pyrus))
+    _(b.power(:p1)).must_equal 750
   end
 
   it "does nothing until opened" do
@@ -57,33 +58,35 @@ describe "Gate Card effects" do
 
   it "is cancelled when the Gate Card is nullified" do
     g = gate(fx(:add, amount: 100), bonus: 50, element: :pyrus)
-    b = opened_by(:p2, g, p1_hand: [nullify_gate, spare(1)], p2_hand: [spare(98)])
+    b = opened(g, p2_hand: [nullify_gate, spare(98)])
     _(b.power(:p1)).must_equal 750
-    b.skip(:p2)
-    b.play_ability(:p1, nullify_gate)
+    b.skip(:p1)
+    b.play_ability(:p2, nullify_gate)
     _(b.power(:p1)).must_equal 600
   end
 
   it "is rewound by Time Warp" do
     warp = card(6, [:spell], [fx(:time_warp)])
-    g = gate(fx(:add, amount: 100))
-    b = opened_by(:p2, g, p1_hand: [warp, spare(1)], p2_hand: [spare(98)])
-    b.skip(:p2)
-    b.play_ability(:p1, warp, warp_to: 0)
+    b = opened(gate(fx(:add, amount: 100)), p2_hand: [warp, spare(98)])
+    b.skip(:p1)
+    b.play_ability(:p2, warp, warp_to: 0)
     _(b.power(:p1)).must_equal 600
+    _(b.options(:p1).map { |o| o[:kind] }).must_include :open_gate   # closed again
   end
 
   it "can halve attacks aimed at the setter" do
-    g = gate(fx(:halve_incoming))
-    b = opened_by(:p2, g, p1: 800, p2: 700, p1_hand: [spare(1)], p2_hand: [card(2, [:attack], [fx(:subtract, amount: 200)]), spare(98)])
-    b.play_ability(:p2, b.hand(:p2).first)
+    atk = card(2, [:attack], [fx(:subtract, amount: 200)])
+    b = opened(gate(fx(:halve_incoming)), p1: 800, p2: 700, p2_hand: [atk, spare(98)])
+    b.skip(:p1)
+    b.play_ability(:p2, atk)
     _(b.power(:p1)).must_equal 700
   end
 
-  it "can lay a block on whoever opens it" do
-    g = gate(fx(:block, side: :self, params: { what: "attacks", lasts: 2, for: "opener" }))
-    b = opened_by(:p2, g, p2_hand: [card(2, [:attack], [fx(:subtract, amount: 100)]), spare(98)])
-    _(b.playable?(:p2, b.hand(:p2).first)).must_equal false
+  it "can lay a block on the setter's opponent" do
+    atk = card(2, [:attack], [fx(:subtract, amount: 100)])
+    b = opened(gate(fx(:block, params: { what: "attacks", lasts: 2 })), p2_hand: [atk, spare(98)])
+    b.skip(:p1)
+    _(b.playable?(:p2, atk)).must_equal false
   end
 
   it "reaches every opposing unit with scope all" do
@@ -102,10 +105,10 @@ describe "Gate Card effects" do
   end
 
   it "counts as a way to answer a threat, since it changes the totals" do
-    g = gate(fx(:add, amount: 200))
-    b = battle(p1: 600, p2: 700, gate: g, p1_hand: [spare(1)], p2_hand: [card(2, [:attack], [fx(:subtract, amount: 150)]), spare(98)])
-    b.play_ability(:p2, b.hand(:p2).first)      # P1 at 450, behind 700
-    b.open_gate(:p1)                            # +200: 650... still behind
+    atk = card(2, [:attack], [fx(:subtract, amount: 150)])
+    b = battle(p1: 600, p2: 700, gate: gate(fx(:add, amount: 200)), p1_hand: [spare(1)], p2_hand: [atk, spare(98)])
+    b.play_ability(:p2, atk)                    # P1 at 450, behind 700
+    b.open_gate(:p1)                            # +200: 650, still behind
     _(b.finished?).must_equal true
   end
 
@@ -121,7 +124,7 @@ describe "Gate Card effects" do
     end
 
     it "survives being saved and loaded" do
-      g = gate(fx(:block, side: :self, params: { what: ["attacks"], for: "opener" }), fx(:add, amount: 50), bonus: 100, element: :aquos)
+      g = gate(fx(:block, params: { what: ["attacks"] }), fx(:add, amount: 50), bonus: 100, element: :aquos)
       copy = GateCard.from_h(Marshal.load(Marshal.dump(g.to_h)))
       _(copy.to_h).must_equal g.to_h
     end
@@ -138,7 +141,7 @@ describe "Gate Card effects" do
 
     it "shows an opened Gate Card as it is" do
       g = gate(fx(:add, amount: 500))
-      b = opened_by(:p1, g)
+      b = opened(g)
       _(b.masked_for(:p2).ledger.gate.effects.length).must_equal 1
     end
   end
@@ -146,8 +149,7 @@ describe "Gate Card effects" do
   it "plays out whole random battles and rebuilds the same battle from its log" do
     templates = [
       [fx(:add, amount: 100)], [fx(:subtract, amount: 100)], [fx(:add, amount: 50, scope: :all), fx(:subtract, amount: 50)],
-      [fx(:halve_incoming)], [fx(:block, side: :self, params: { what: "attacks", for: "opener" })],
-      [fx(:add, amount: 100, params: { for: "opener" })]
+      [fx(:halve_incoming)], [fx(:block, params: { what: "attacks" })]
     ]
     pool_templates = [
       [[:attack], [fx(:subtract, amount: 100)]], [[:defense], [fx(:add, amount: 150)]],

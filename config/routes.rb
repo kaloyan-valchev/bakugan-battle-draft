@@ -7,6 +7,9 @@ Rails.application.routes.draw do
   post("/games", { :controller => "games", :action => "create" })
   get("/games/:path_id", { :controller => "games", :action => "show" })
 
+  # Each player says whether Bakugan may be captured in this game.
+  post("/games/:path_id/capture", { :controller => "games", :action => "capture" })
+
   # Each player secretly picks their roster for the next round.
   get("/games/:path_id/picks/new", { :controller => "picks", :action => "new" })
   post("/games/:path_id/picks", { :controller => "picks", :action => "create" })

@@ -147,8 +147,11 @@ RSpec.describe("Playing a game", type: :request) do
 
     it "waits for both rosters, keeps each pick private, then starts the round" do
       sign_in(alice)
-      post("/games", { :params => { :other_username => "bob" } })
+      post("/games", { :params => { :other_username => "bob", :capture => "1" } })
       game = Game.order(:id).last
+      sign_in(bob)
+      post("/games/#{game.id}/capture", { :params => { :allow => "yes" } })
+      sign_in(alice)
       setter = game.next_setter.user
       gate = GateCard.find_by!({ :name => "Fire Field" }).id
 
@@ -169,12 +172,62 @@ RSpec.describe("Playing a game", type: :request) do
 
     it "rejects a pick of someone else's Bakugan" do
       sign_in(alice)
-      post("/games", { :params => { :other_username => "bob" } })
+      post("/games", { :params => { :other_username => "bob", :capture => "1" } })
       game = Game.order(:id).last
+      sign_in(bob)
+      post("/games/#{game.id}/capture", { :params => { :allow => "yes" } })
+      sign_in(alice)
       post("/games/#{game.id}/picks", { :params => { :main => main_id(bob, "Tidecrest"), :add_on => "none",
                                                     :gate_card => GateCard.first.id } })
       expect(response).to(redirect_to("/games/#{game.id}/picks/new"))
       expect(game.reload.pending_picks).to(eq({}))
+    end
+  end
+
+  describe "the capture question" do
+    let(:alice) { player("alice", ["Emberclaw"]) }
+    let(:bob) { player("bob", ["Tidecrest"]) }
+
+    before { bob }
+
+    def start_with(capture)
+      sign_in(alice)
+      post("/games", { :params => { :other_username => "bob", :capture => capture } })
+      Game.order(:id).last
+    end
+
+    it "is asked of both players, and picking waits until both have answered" do
+      game = start_with("1")
+      expect(game.capture_decided?).to(eq(false))
+      get("/games/#{game.id}/picks/new")
+      expect(response).to(redirect_to("/games/#{game.id}"))
+
+      sign_in(bob)
+      get("/games/#{game.id}")
+      expect(response.body).to(include("Do you allow capture"))
+      post("/games/#{game.id}/capture", { :params => { :allow => "yes" } })
+      expect(game.reload.capture_enabled?).to(eq(true))
+      get("/games/#{game.id}/picks/new")
+      expect(response.status).to(eq(200))
+    end
+
+    it "is off if either player says no, and can't be changed once answered" do
+      game = start_with("1")
+      sign_in(bob)
+      post("/games/#{game.id}/capture", { :params => { :allow => "no" } })
+      expect(game.reload.capture_decided?).to(eq(true))
+      expect(game.capture_enabled?).to(eq(false))
+
+      post("/games/#{game.id}/capture", { :params => { :allow => "yes" } })
+      expect(game.reload.capture_enabled?).to(eq(false))
+    end
+
+    it "is answered for the computer automatically" do
+      sign_in(alice)
+      post("/games", { :params => { :capture => "1" } })
+      expect(Game.order(:id).last.capture_enabled?).to(eq(true))
+      post("/games", { :params => {} })
+      expect(Game.order(:id).last.capture_enabled?).to(eq(false))
     end
   end
 

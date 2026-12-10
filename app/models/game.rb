@@ -36,6 +36,29 @@ class Game < ApplicationRecord
     end
   end
 
+  # --- capturing Bakugan: both players have to agree ------------------------------------
+
+  def record_capture_consent!(user, allowed)
+    update!({ :capture_consent => capture_consent.merge(user.id.to_s => allowed) })
+  end
+
+  def capture_answered_by?(user)
+    capture_consent.key?(user.id.to_s)
+  end
+
+  # Both players have said yes or no.
+  def capture_decided?
+    game_players.all? { |gp| capture_consent.key?(gp.user_id.to_s) }
+  end
+
+  # Captures happen only if both players agreed. A game nobody was asked about (made
+  # without the question) keeps the standard rule: capture on.
+  def capture_enabled?
+    return true if capture_consent.empty?
+
+    capture_decided? && game_players.all? { |gp| capture_consent[gp.user_id.to_s] == true }
+  end
+
   def current_round
     rounds.find_by({ :status => "active" })
   end

@@ -27,7 +27,9 @@ class PicksController < ApplicationController
   def load_game
     return unless load_game_for_player(params.fetch(:path_id))
 
-    if @game.status != "active" || @game.current_round
+    if !@game.capture_decided?
+      redirect_to("/games/#{@game.id}", { :alert => "Both players have to answer the capture question before picking rosters." })
+    elsif @game.status != "active" || @game.current_round
       redirect_to("/games/#{@game.id}", { :alert => "There is no roster to pick right now." })
     elsif RoundDirector.picks_for(@game, current_user).present?
       redirect_to("/games/#{@game.id}", { :notice => "You already picked. Waiting for your opponent." })
