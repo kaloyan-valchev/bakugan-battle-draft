@@ -1,6 +1,14 @@
 <h1>Your games</h1>
 
 <div class="card">
+  <header>New here? How to play</header>
+  <p>
+    <a href="/rules"><strong>The basics</strong></a> (a two-minute read) ·
+    <a href="/rules/full"><strong>The full rules</strong></a> (every detail, with examples)
+  </p>
+</div>
+
+<div class="card">
   <header>Start a game</header>
   <%= form_with(url: "/games", method: :post) do %>
     <div class="field">

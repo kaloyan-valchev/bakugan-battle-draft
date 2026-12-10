@@ -3,6 +3,10 @@ Rails.application.routes.draw do
 
   root({ :to => "games#index" })
 
+  # The rules, in short and in full (open to everyone).
+  get("/rules", { :controller => "rules", :action => "basics" })
+  get("/rules/full", { :controller => "rules", :action => "full" })
+
   get("/games", { :controller => "games", :action => "index" })
   post("/games", { :controller => "games", :action => "create" })
   get("/games/:path_id", { :controller => "games", :action => "show" })
