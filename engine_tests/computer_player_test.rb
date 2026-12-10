@@ -124,3 +124,51 @@ describe ComputerPlayer do
     _(b.hand(:p2)).must_be_empty
   end
 end
+
+describe "computer players with a Trap or second Bakugan each" do
+  it "play full rounds without errors, and every round ends" do
+    templates = [
+      [[:attack],  [fx(:subtract, amount: 100)]],
+      [[:attack],  [fx(:transfer, amount: 150)]],
+      [[:attack],  [fx(:subtract, amount: 80, scope: :all)]],
+      [[:defense], [fx(:add, amount: 200)]],
+      [[:defense], [fx(:nullify_ability)]],
+      [[:spell],   [fx(:add, amount: 100)]],
+      [[:defense, :attack], [fx(:nullify_ability), fx(:subtract, amount: 80)]]
+    ]
+
+    60.times do |seed|
+      rng = Random.new(seed)
+      next_id = 0
+      pool = lambda do |count|
+        Array.new(count) do
+          categories, effects = templates.sample(random: rng)
+          next_id += 1
+          card(next_id, categories, effects)
+        end
+      end
+
+      add_ons = BakuganEngine::SEATS.to_h do |seat|
+        kind = rng.rand < 0.5 ? :trap : :bakugan
+        [seat, AddOn.new(unit: Unit.new(id: :"#{seat}_add", name: "add", seat: seat, element: :pyrus,
+                                        base_power: rng.rand(300..600), kind: kind),
+                         hand: pool.call(3))]
+      end
+      b = Battle.new(units: { p1: unit(:p1, rng.rand(500..900)), p2: unit(:p2, rng.rand(500..900)) },
+                     hands: { p1: pool.call(6), p2: pool.call(6) }, add_ons: add_ons)
+      computers = { p1: ComputerPlayer.new(rng: rng), p2: ComputerPlayer.new(rng: rng) }
+
+      steps = 0
+      until b.finished?
+        seat = b.current_seat
+        b.perform(seat, computers[seat].choose(b, seat))
+        steps += 1
+        _(steps).must_be :<, 300
+      end
+
+      _(b.attacks_used.values.max).must_be :<=, MAX_ATTACKS
+      _(b.abilities_used.values.max).must_be :<=, MAX_ABILITIES
+      b.outcomes.each { |o| _(o.margin).must_be :>, 0 }
+    end
+  end
+end

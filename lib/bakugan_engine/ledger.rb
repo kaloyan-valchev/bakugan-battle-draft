@@ -4,19 +4,47 @@ module BakuganEngine
   #
   # Nothing is ever undone. A nullify or Time Warp marks earlier moves as
   # voided, and the powers are simply recalculated from the moves that still count.
+  #
+  # A seat has one main unit, and may later throw in one more unit (a Trap or a
+  # second Bakugan). Most questions can be asked per seat (meaning the main unit)
+  # or per unit id.
   class Ledger
     attr_reader :moves, :gate
 
-    def initialize(units:, gate: nil, supports: {})
-      @units = units
+    # units:    { seat => Unit } (the main unit; an array's first element is the main)
+    # add_ons:  { seat => Unit } units that join the field once a :throw move is logged
+    # supports: { seat => SupportPiece } attached to the seat's main unit
+    def initialize(units:, gate: nil, supports: {}, add_ons: {})
+      @units = units.transform_values { |u| Array(u).first }
+      @add_ons = add_ons
       @supports = supports
       @gate = gate
       @moves = []
     end
 
+    # --- units -----------------------------------------------------------
+
+    # The seat's main unit.
     def unit(seat)
       @units.fetch(seat)
     end
+
+    # Every unit that is on the field for this seat right now (a thrown-in add-on included).
+    def field_units(seat)
+      list = [unit(seat)]
+      list << @add_ons[seat] if @add_ons[seat] && throw_move(seat)
+      list
+    end
+
+    def unit_by_id(id)
+      (@units.values + @add_ons.values).find { |u| u.id == id }
+    end
+
+    def main_unit?(unit)
+      @units[unit.seat] == unit
+    end
+
+    # --- the log ---------------------------------------------------------
 
     def next_number
       @moves.length + 1
@@ -72,12 +100,18 @@ module BakuganEngine
       voider.time_warp? ? :closed : :nullified
     end
 
-    def gate_bonus(seat)
+    def gate_bonus_of(unit)
       return 0 unless @gate && gate_state == :open
-      return 0 unless @gate.element && @gate.element == unit(seat).element
+      return 0 unless @gate.element && @gate.element == unit.element
 
       @gate.bonus
     end
+
+    def gate_bonus(seat)
+      gate_bonus_of(unit(seat))
+    end
+
+    # --- support pieces and thrown-in units ---------------------------------
 
     # The bring-in move of a seat's support piece, if it has been brought in (even if voided).
     def piece_move(seat)
@@ -90,36 +124,67 @@ module BakuganEngine
       !move.nil? && active?(move)
     end
 
-    # Printed G-Power plus the merged piece. Gate bonuses and temporary effects are not part of it.
-    def base_level(seat)
-      merged = piece_active?(seat) ? @supports.fetch(seat).power : 0
-      unit(seat).base_level + merged
+    # The move that threw the seat's add-on unit in (Time Warp does not undo throws).
+    def throw_move(seat)
+      @moves.find { |m| m.type == :throw && m.seat == seat }
     end
 
-    # Current G-Power: base level + Gate bonus + every effect that still counts.
-    def power(seat)
-      total = base_level(seat) + gate_bonus(seat)
+    # --- G-Power ---------------------------------------------------------
+
+    # Printed G-Power plus the merged piece (on the main unit). Gate bonuses and
+    # temporary effects are not part of it.
+    def base_level_of(unit)
+      merged = main_unit?(unit) && piece_active?(unit.seat) ? @supports.fetch(unit.seat).power : 0
+      unit.base_level + merged
+    end
+
+    def base_level(seat)
+      base_level_of(unit(seat))
+    end
+
+    # Current G-Power of one unit: base level + Gate bonus + every effect that still counts.
+    def power_of(unit)
+      total = base_level_of(unit) + gate_bonus_of(unit)
       @moves.each do |m|
         next unless active?(m)
 
-        m.contributions.each { |c| total += c.amount if c.seat == seat }
+        m.contributions.each { |c| total += c.amount if contribution_unit(c) == unit }
       end
       [total, 0].max
     end
 
+    # The seat's main unit's power. (Most 1v1 questions are asked this way.)
+    def power(seat)
+      power_of(unit(seat))
+    end
+
     # Product of all active "halve incoming attacks" effects on a unit.
-    def incoming_factor(seat)
-      factor = unit(seat).incoming_attack_factor
+    def incoming_factor_of(unit)
+      factor = unit.incoming_attack_factor
       @moves.each do |m|
         next unless active?(m)
 
-        m.modifiers.each { |mod| factor *= mod.factor if mod.seat == seat }
+        m.modifiers.each { |mod| factor *= mod.factor if modifier_unit(mod) == unit }
       end
       factor
     end
 
+    def incoming_factor(seat)
+      incoming_factor_of(unit(seat))
+    end
+
     def latest_active(seat:, type:)
       @moves.reverse.find { |m| m.seat == seat && m.type == type && active?(m) }
+    end
+
+    private
+
+    def contribution_unit(contribution)
+      contribution.unit_id ? unit_by_id(contribution.unit_id) : unit(contribution.seat)
+    end
+
+    def modifier_unit(modifier)
+      modifier.unit_id ? unit_by_id(modifier.unit_id) : unit(modifier.seat)
     end
   end
 end

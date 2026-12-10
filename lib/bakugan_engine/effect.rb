@@ -20,15 +20,20 @@ module BakuganEngine
       add: :self, subtract: :opponent, set: :opponent, halve_incoming: :self
     }.freeze
 
-    attr_reader :op, :side, :amount, :formula
+    SCOPES = [:one, :all].freeze
 
-    def initialize(op:, side: nil, amount: nil, formula: nil)
+    attr_reader :op, :side, :amount, :formula, :scope
+
+    # scope: :one acts on one unit (the chosen target), :all acts on every unit on that side
+    def initialize(op:, side: nil, amount: nil, formula: nil, scope: :one)
       @op = op.to_sym
       raise ArgumentError, "unknown effect op: #{op}" unless OPS.include?(@op)
 
       @side = (side || DEFAULT_SIDE[@op])&.to_sym
       @amount = amount
       @formula = formula&.to_sym
+      @scope = (scope || :one).to_sym
+      raise ArgumentError, "unknown effect scope: #{scope}" unless SCOPES.include?(@scope)
     end
   end
 end

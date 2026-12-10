@@ -23,7 +23,8 @@ module BakuganEngine
 
     def choose(battle, seat)
       view = battle.masked_for(seat)
-      ranked = battle.options(seat).map { |option| [option, rank(view, seat, option)] }
+      already_lost = losses(view, seat)
+      ranked = battle.options(seat).map { |option| [option, rank(view, seat, option, already_lost)] }
       best = ranked.map(&:last).min
       ranked.select { |_, rank| rank == best }.map(&:first).sample(random: @rng)
     end
@@ -31,16 +32,26 @@ module BakuganEngine
     private
 
     # [bucket, margin]: lower is better.
-    def rank(view, seat, option)
+    def rank(view, seat, option, already_lost)
       copy = view.deep_copy
       copy.perform(seat, option)
       result = copy.result || skip_reply_result(copy, seat)
-      return [NOT_LOSING, 0] if result.nil? || result.winner == seat
+      if result.nil?
+        # The round goes on, but a unit may have been defeated by this very move.
+        newly_lost = losses(copy, seat) - already_lost
+        return newly_lost.positive? ? [LOSS, newly_lost] : [NOT_LOSING, 0]
+      end
+      return [NOT_LOSING, 0] if result.winner == seat
       return [TIE, 0] if result.outcome == :tie
 
       [LOSS, result.margin]
     rescue IllegalMove
       [LOSS, Float::INFINITY]
+    end
+
+    # Life Gauge points `seat` has lost in this round so far.
+    def losses(battle, seat)
+      battle.outcomes.select { |o| o.loser == seat }.sum(&:margin)
     end
 
     # If the turn passes to the opponent, what happens if they simply skip?

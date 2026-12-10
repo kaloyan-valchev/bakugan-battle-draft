@@ -19,7 +19,7 @@ module BakuganEngine
         next unless r.margin >= CAPTURE_MARGIN
 
         captured_seats << r.loser
-        captured_unit_ids << r.loser_unit if r.respond_to?(:loser_unit) && r.loser_unit
+        captured_unit_ids.concat(Array(r.loser_unit)) if r.respond_to?(:loser_unit) && r.loser_unit
       end
 
       losers = SEATS.select { |seat| gauges[seat] <= 0 } | captured_seats

@@ -5,6 +5,7 @@ module BakuganEngine
   module UnitPairing
     Pair = Struct.new(:winner, :loser, :margin, :loser_unit, keyword_init: true)
 
+    # (units is for the caller; the pairing only needs ids and power)
     # sides: { p1: [{ id:, power: }, ...], p2: [...] }
     # A unit with no partner on the other side is unopposed: it neither wins nor loses.
     def self.match(sides)

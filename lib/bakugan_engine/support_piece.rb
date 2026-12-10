@@ -21,7 +21,7 @@ module BakuganEngine
 
     def to_h
       { id: id, name: name, power: power, cards: cards.map(&:to_h),
-        effects: effects.map { |e| { op: e.op, side: e.side, amount: e.amount, formula: e.formula } } }
+        effects: effects.map { |e| { op: e.op, side: e.side, amount: e.amount, formula: e.formula, scope: e.scope } } }
     end
 
     def self.from_h(data)
