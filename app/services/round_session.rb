@@ -263,10 +263,21 @@ class RoundSession
                           :details => engine_move.for_unit_id ? { "for_unit" => engine_move.for_unit_id } : nil,
                           :target_move => target, :warp_to => engine_move.warp_to })
 
+    # The two halves of a transfer share a link: both rows point at the first one's id.
+    first_of_link = {}
     engine_move.contributions.each do |c|
       receiver = c.unit_id ? round_unit(c.unit_id) : unit_for(c.seat)
-      ActiveEffect.create!({ :move => move, :source_unit => actor, :target_unit => receiver,
-                             :resolved_amount => c.amount })
+      row = ActiveEffect.create!({ :move => move, :source_unit => actor, :target_unit => receiver,
+                                   :resolved_amount => c.amount })
+      next unless c.link
+
+      first = first_of_link[c.link]
+      if first
+        row.update!({ :link_id => first.id })
+        first.update!({ :link_id => first.id })
+      else
+        first_of_link[c.link] = row
+      end
     end
   end
 

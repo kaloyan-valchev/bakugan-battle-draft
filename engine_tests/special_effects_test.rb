@@ -366,3 +366,25 @@ describe "special effects" do
     end
   end
 end
+
+describe "transfers" do
+  it "mark their two halves as linked" do
+    steal = card(1, [:attack], [fx(:transfer, amount: 100)])
+    b = battle(p1_hand: [steal], p2_hand: [spare(98)])
+    b.skip(:p2)
+    b.play_ability(:p1, steal)
+    halves = b.moves.last.contributions
+    _(halves.length).must_equal 2
+    _(halves.map(&:link).uniq.length).must_equal 1
+    _(halves.map(&:link).first).wont_be_nil
+    _(halves.sum(&:amount)).must_equal 0
+  end
+
+  it "leave other contributions unlinked" do
+    boost = card(1, [:spell], [fx(:add, amount: 100)])
+    b = battle(p1_hand: [boost], p2_hand: [spare(98)])
+    b.skip(:p2)
+    b.play_ability(:p1, boost)
+    _(b.moves.last.contributions.map(&:link)).must_equal [nil]
+  end
+end

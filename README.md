@@ -18,9 +18,9 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 
 ## What has been tested
 
-- **The rules engine** (`lib/bakugan_engine/`): 156 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
+- **The rules engine** (`lib/bakugan_engine/`): 158 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
 - **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. It has since been run under Rails 8.1 on Ruby 3.3.6 (migrations, seeds, the demo, and the RSpec specs in `spec/models` and `spec/services`). **It has not been run under Ruby 4.0.5**, so the first run in the Codespace is the real test.
-- **The web layer** (`spec/requests/game_flow_spec.rb`): 12 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 41 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
+- **The web layer** (`spec/requests/game_flow_spec.rb`): 12 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 42 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
 
 ## What the engine does
 
@@ -105,6 +105,5 @@ Mobile Assault pieces behave exactly like Battle Gear for now.
 
 ## Not built yet
 
-- **`active_effects.link_id`** (pairing the two halves of a transfer) is never filled in.
 - **Polish for the battle screen** (it works but is plain), and more card data beyond the starter seeds.
 - The computer player looks only one move ahead.

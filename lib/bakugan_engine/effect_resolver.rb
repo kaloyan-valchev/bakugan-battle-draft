@@ -32,8 +32,9 @@ module BakuganEngine
           victims.each do |victim|
             amount = harm(amount_for(effect, seat, ledger, context, victim), victim, card, ledger)
             amount = [amount, ledger.power_of(victim)].min
-            move.contributions << contribution(victim, -amount)
-            move.contributions << contribution(context.self_unit, amount)
+            link = move.contributions.length + 1
+            move.contributions << contribution(victim, -amount, link)
+            move.contributions << contribution(context.self_unit, amount, link)
           end
         when :set
           units_for(effect, context).each do |unit|
@@ -113,8 +114,8 @@ module BakuganEngine
       Context.new(self_unit: mine, target_unit: theirs, own_units: [mine], their_units: [theirs])
     end
 
-    def self.contribution(unit, amount)
-      Move::Contribution.new(unit.seat, amount, unit.id)
+    def self.contribution(unit, amount, link = nil)
+      Move::Contribution.new(unit.seat, amount, unit.id, link)
     end
 
     def self.units_for(effect, context)

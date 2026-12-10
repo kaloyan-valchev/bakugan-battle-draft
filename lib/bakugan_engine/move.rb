@@ -3,7 +3,8 @@ module BakuganEngine
   # gets nullified or time-warped away is marked as voided and stays visible.
   class Move
     # unit_id nil means the seat's main unit.
-    Contribution = Struct.new(:seat, :amount, :unit_id)   # a change to one unit's G-Power
+    # a change to one unit's G-Power. `link` is shared by the two halves of a transfer (nil otherwise)
+    Contribution = Struct.new(:seat, :amount, :unit_id, :link)
     Modifier = Struct.new(:seat, :factor, :unit_id)       # e.g. "halve incoming attacks"
 
     # A block laid by this move: `seat` may not do the things in `what`, for `lasts` of
