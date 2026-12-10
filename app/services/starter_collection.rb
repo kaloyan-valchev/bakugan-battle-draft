@@ -5,7 +5,7 @@ class StarterCollection
   TRAPS = 1
 
   def self.grant!(user)
-    return if user.owned_bakugans.any?
+    return if OwnedBakugan.exists?({ :user_id => user.id })
 
     picks = Bakugan.where({ :kind => "bakugan" }).order(Arel.sql("RANDOM()")).limit(BAKUGAN) +
             Bakugan.where({ :kind => "trap" }).order(Arel.sql("RANDOM()")).limit(TRAPS)
