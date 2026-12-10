@@ -172,3 +172,23 @@ describe "computer players with a Trap or second Bakugan each" do
     end
   end
 end
+
+describe "ComputerPlayer playing for advantage" do
+  it "prefers a play that puts it further ahead over skipping, when nothing is at stake" do
+    boost = card(1, [:spell], [fx(:add, amount: 200)])
+    b = battle(p1: 600, p2: 700, p1_hand: [boost, spare(2)], p2_hand: [spare(98)])
+    b.skip(:p2)
+    10.times do |seed|
+      choice = ComputerPlayer.new(rng: Random.new(seed)).choose(b, :p1)
+      _(choice[:card]&.id).must_equal 1
+    end
+  end
+
+  it "still plays a legal move when the other player has set a face-down Gate Card" do
+    g = GateCard.new(id: 1, name: "G", element: :pyrus, bonus: 500, setter: :p2)
+    b = battle(p1: 600, p2: 700, gate: g, p1_hand: [spare(1), spare(2)], p2_hand: [spare(98)])
+    b.skip(:p2)
+    choice = ComputerPlayer.new(rng: Random.new(1)).choose(b, :p1)
+    _(b.options(:p1)).must_include choice
+  end
+end
