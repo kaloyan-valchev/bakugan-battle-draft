@@ -8,8 +8,9 @@
 # Seats: inside a round, the player who set the Gate Card is engine seat :p1
 # and the other player is :p2. (Game-level seats "p1"/"p2" are separate.)
 #
-# For now a round is one main Bakugan per player (1v1). Traps, second Bakugan
-# and support pieces come in once the engine's Battle supports them.
+# Each player brings a main Bakugan and at most one add-on: a support piece
+# (Battle Gear, Mobile Assault), a Trap, or a second Bakugan. Round units are the
+# engine's units, and their ids are the engine's unit ids.
 class RoundSession
   # Raised when a round can't be started (wrong setter, not your Bakugan, ...).
   class CannotStart < StandardError; end
@@ -22,9 +23,11 @@ class RoundSession
   end
 
   # units: { game_player => owned_bakugan }, one main Bakugan for each player.
-  # supports: { game_player => owned_support_piece }, optional, one per player at most.
-  def self.start!(game:, setter:, gate_card:, units:, supports: {})
-    check_can_start!(game, setter, gate_card, units, supports)
+  # supports: { game_player => owned_support_piece }, optional.
+  # add_ons:  { game_player => owned_bakugan }, a Trap or second Bakugan, optional.
+  # A player brings at most one add-on, so a player can't have both of these.
+  def self.start!(game:, setter:, gate_card:, units:, supports: {}, add_ons: {})
+    check_can_start!(game, setter, gate_card, units, supports, add_ons)
 
     round = nil
     ApplicationRecord.transaction do
@@ -40,6 +43,14 @@ class RoundSession
                             :owned_support_piece => piece,
                             :support_snapshot => piece && piece.support_piece.to_engine_piece.to_h,
                             :current_g_power => owned_bakugan.bakugan.base_g_power })
+
+        extra = add_ons[game_player]
+        next unless extra
+
+        RoundUnit.create!({ :round_player => round_player, :owned_bakugan => extra, :role => "add_on",
+                            :base_g_power => extra.bakugan.base_g_power,
+                            :card_pool => catalog_pool(extra).map(&:to_h),
+                            :current_g_power => extra.bakugan.base_g_power })
       end
     end
 
@@ -49,7 +60,7 @@ class RoundSession
   end
 
   # The rules of who may start a round, with what.
-  def self.check_can_start!(game, setter, gate_card, units, supports = {})
+  def self.check_can_start!(game, setter, gate_card, units, supports = {}, add_ons = {})
     fail_start("the game is over") unless game.status == "active"
     fail_start("the last round is still being played") if game.current_round
     fail_start("it is the other player's turn to set the Gate Card") unless setter == game.next_setter
@@ -62,6 +73,13 @@ class RoundSession
     units.each do |game_player, owned_bakugan|
       fail_start("#{owned_bakugan.bakugan.name} isn't owned by #{game_player.user.username}") if owned_bakugan.user_id != game_player.user_id
       fail_start("a Trap can't be the main Bakugan") if owned_bakugan.bakugan.trap?
+    end
+
+    add_ons.each do |game_player, extra|
+      main = units.fetch(game_player) { fail_start("that player isn't in this round") }
+      fail_start("#{extra.bakugan.name} isn't owned by #{game_player.user.username}") if extra.user_id != game_player.user_id
+      fail_start("#{extra.bakugan.name} is already the main Bakugan") if extra.id == main.id
+      fail_start("a player brings only one add-on: a support piece, a Trap or a second Bakugan") if supports.key?(game_player)
     end
 
     supports.each do |game_player, owned_piece|
@@ -100,29 +118,43 @@ class RoundSession
     @players.fetch(seat).game_player
   end
 
+  # The seat's main unit (the round_units row).
   def unit_for(seat)
-    @players.fetch(seat).round_units.first
+    units_for(seat).detect { |unit| unit.role == "main" }
+  end
+
+  # Every unit of the seat, main first (a Trap or second Bakugan is thrown in later).
+  def units_for(seat)
+    @players.fetch(seat).round_units.sort_by { |unit| [unit.role == "main" ? 0 : 1, unit.id] }
+  end
+
+  def round_unit(unit_id)
+    BakuganEngine::SEATS.flat_map { |seat| units_for(seat) }.detect { |unit| unit.id == unit_id }
   end
 
   def finished?
     battle.finished?
   end
 
-  # The cards in a player's hand. Only ever show this to that player.
+  # The cards in a player's hand: every unit still fighting, none that has been
+  # defeated or is still waiting to be thrown in. Only ever show this to that player.
   def hand_for(game_player)
-    unit_for(seat_of(game_player)).round_abilities.where({ :state => "in_hand" }).includes(:ability)
+    ids = battle.units_in_fight(seat_of(game_player)).map(&:id)
+    RoundAbility.where({ :round_unit_id => ids, :state => "in_hand" }).includes(:ability, :round_unit)
   end
 
   # --- acting -----------------------------------------------------------
 
-  # kind: "skip", "open_gate", "bring_in" (the support piece) or "ability"
-  def act!(game_player, kind:, ability_id: nil, target_move: nil, warp_to: nil)
+  # kind: "skip", "open_gate", "bring_in" (the support piece), "throw" (the Trap or
+  # second Bakugan), "combine" or "ability".
+  # target_unit / for_unit: round unit ids, to aim an attack or point a defense.
+  def act!(game_player, kind:, ability_id: nil, target_move: nil, warp_to: nil, target_unit: nil, for_unit: nil)
     seat = seat_of(game_player)
     raise BakuganEngine::IllegalMove, "it is not your turn" unless seat == battle.current_seat
 
     Round.transaction do
-      battle.perform(seat, { :kind => kind.to_sym, :card => ability_id,
-                             :target_move => target_move, :warp_to => warp_to })
+      battle.perform(seat, { :kind => kind.to_sym, :card => ability_id, :target_move => target_move,
+                             :warp_to => warp_to, :target_unit => target_unit, :for_unit => for_unit })
       save_new_move!(seat)
       sync!
       settle! if battle.finished?
@@ -133,7 +165,8 @@ class RoundSession
   # For the computer player: it picks an engine option, this saves it.
   def act_option!(game_player, option)
     act!(game_player, kind: option[:kind], ability_id: option[:card]&.id,
-                      target_move: option[:target_move], warp_to: option[:warp_to])
+                      target_move: option[:target_move], warp_to: option[:warp_to],
+                      target_unit: option[:target_unit], for_unit: option[:for_unit])
   end
 
   # --- saving -----------------------------------------------------------
@@ -157,6 +190,7 @@ class RoundSession
     units = {}
     pools = {}
     supports = {}
+    add_ons = {}
     gate = round.gate_card&.to_engine_gate
 
     BakuganEngine::SEATS.each do |seat|
@@ -165,9 +199,13 @@ class RoundSession
       # Order matters: the hand is drawn from the seed, so the pool must come in a fixed order.
       pools[seat] = pool_for(unit)
       supports[seat] = BakuganEngine::SupportPiece.from_h(unit.support_snapshot) if unit.support_snapshot.present?
+
+      extra = units_for(seat).detect { |u| u.role == "add_on" }
+      add_ons[seat] = { :unit => extra.to_engine_unit(seat), :pool => pool_for(extra) } if extra
     end
 
-    battle = BakuganEngine::BattleSetup.build(units: units, pools: pools, gate: gate, seed: seed, supports: supports)
+    battle = BakuganEngine::BattleSetup.build(units: units, pools: pools, gate: gate, seed: seed,
+                                              supports: supports, add_ons: add_ons)
     battle.replay(saved_entries)
   end
 
@@ -185,22 +223,26 @@ class RoundSession
     moves = round.moves.order(:number).includes(:game_player, :target_move)
     moves.map do |move|
       { :seat => seat_of(move.game_player), :kind => move.action_type.to_sym, :card_id => move.ability_id,
-        :target_move => move.target_move&.number, :warp_to => move.warp_to }
+        :target_move => move.target_move&.number, :warp_to => move.warp_to,
+        :target_unit => move.target_unit_id, :for_unit => (move.details || {})["for_unit"] }
     end
   end
 
   def save_new_move!(seat)
     engine_move = battle.moves.last
     target = engine_move.target_move && round.moves.find_by({ :number => engine_move.target_move })
+    actor = engine_move.unit_id ? round_unit(engine_move.unit_id) : unit_for(seat)
 
     move = Move.create!({ :round => round, :game_player => game_player_for(seat),
                           :number => engine_move.number, :action_type => engine_move.type.to_s,
-                          :ability_id => engine_move.card&.id, :round_unit => unit_for(seat),
-                          :target_unit => unit_for(BakuganEngine.opponent_of(seat)),
+                          :ability_id => engine_move.card&.id, :round_unit => actor,
+                          :target_unit_id => engine_move.target_unit_id,
+                          :details => engine_move.for_unit_id ? { "for_unit" => engine_move.for_unit_id } : nil,
                           :target_move => target, :warp_to => engine_move.warp_to })
 
     engine_move.contributions.each do |c|
-      ActiveEffect.create!({ :move => move, :source_unit => unit_for(seat), :target_unit => unit_for(c.seat),
+      receiver = c.unit_id ? round_unit(c.unit_id) : unit_for(c.seat)
+      ActiveEffect.create!({ :move => move, :source_unit => actor, :target_unit => receiver,
                              :resolved_amount => c.amount })
     end
   end
@@ -218,9 +260,16 @@ class RoundSession
   end
 
   def sync_units!
+    defeated = battle.defeated_unit_ids
     BakuganEngine::SEATS.each do |seat|
-      merged = battle.ledger.piece_active?(seat) ? battle.supports[seat].power : 0
-      unit_for(seat).update!({ :current_g_power => battle.power(seat), :piece_g_power => merged })
+      combined = battle.combined_unit_ids(seat)
+      units_for(seat).each do |unit|
+        engine_unit = battle.ledger.unit_by_id(unit.id)
+        merged = unit.role == "main" && battle.ledger.piece_active?(seat) ? battle.supports[seat].power : 0
+        unit.update!({ :current_g_power => battle.power_of(engine_unit), :piece_g_power => merged,
+                       :status => defeated.include?(unit.id) ? "defeated" : "active",
+                       :combo_group => combined&.include?(unit.id) ? combined.first : nil })
+      end
     end
   end
 
@@ -244,38 +293,43 @@ class RoundSession
   # Rewrite each unit's hand rows from the engine's view of its cards.
   def sync_hands!
     BakuganEngine::SEATS.each do |seat|
-      unit = unit_for(seat)
-      state = battle.hand_state(seat)
-      unit.round_abilities.destroy_all
+      units_for(seat).each do |unit|
+        state = battle.unit_hand_state(battle.ledger.unit_by_id(unit.id))
+        unit.round_abilities.destroy_all
 
-      state[:in_hand].each do |ability_id, slot|
-        RoundAbility.create!({ :round_unit => unit, :ability_id => ability_id, :state => "in_hand",
-                               :slot_category => slot.to_s })
-      end
-      state[:reserve].each_with_index do |ability_id, position|
-        RoundAbility.create!({ :round_unit => unit, :ability_id => ability_id, :state => "reserve",
-                               :position => position })
-      end
-      state[:played].each do |ability_id|
-        RoundAbility.create!({ :round_unit => unit, :ability_id => ability_id, :state => "played" })
+        state[:in_hand].each do |ability_id, slot|
+          RoundAbility.create!({ :round_unit => unit, :ability_id => ability_id, :state => "in_hand",
+                                 :slot_category => slot.to_s })
+        end
+        state[:reserve].each_with_index do |ability_id, position|
+          RoundAbility.create!({ :round_unit => unit, :ability_id => ability_id, :state => "reserve",
+                                 :position => position })
+        end
+        state[:played].each do |ability_id|
+          RoundAbility.create!({ :round_unit => unit, :ability_id => ability_id, :state => "played" })
+        end
       end
     end
   end
 
-  # The battle just ended: apply Life Gauge loss, capture, and game over.
+  # The battle just ended: apply Life Gauge loss, capture, and game over. Every
+  # defeated unit (or combined group) is its own outcome, so a Trap lost by 500 or
+  # more is captured, and ends the game, even if the main Bakugan is untouched.
   def settle!
     result = battle.result
     gauges = BakuganEngine::SEATS.to_h { |seat| [seat, game_player_for(seat).life_gauge] }
-    settlement = BakuganEngine::Resolution.settle([result], gauges)
+    settlement = BakuganEngine::Resolution.settle(battle.outcomes, gauges)
 
     BakuganEngine::SEATS.each do |seat|
       game_player_for(seat).update!({ :life_gauge => settlement.gauges[seat] })
     end
     round.update!({ :status => "finished", :ended_reason => result.reason.to_s })
 
-    settlement.captured_seats.each do |loser_seat|
-      winner = game_player_for(BakuganEngine.opponent_of(loser_seat)).user
-      unit_for(loser_seat).owned_bakugan.captured_by!(winner, game: round.game, margin: result.margin)
+    battle.outcomes.select { |o| o.margin >= BakuganEngine::CAPTURE_MARGIN }.each do |outcome|
+      winner = game_player_for(BakuganEngine.opponent_of(outcome.loser)).user
+      outcome.loser_unit.each do |unit_id|
+        round_unit(unit_id).owned_bakugan.captured_by!(winner, game: round.game, margin: outcome.margin)
+      end
     end
 
     return unless settlement.game_over

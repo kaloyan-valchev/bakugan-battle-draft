@@ -22,7 +22,7 @@ owned_b = OwnedBakugan.create!({ :owner => bot, :original_owner => bot, :bakugan
 end
 
 piece_a = OwnedSupportPiece.find_or_create_by!({ :owned_bakugan => owned_a, :support_piece => SupportPiece.find_by!({ :name => "Cinder Crusher" }) })
-piece_b = OwnedSupportPiece.find_or_create_by!({ :owned_bakugan => owned_b, :support_piece => SupportPiece.find_by!({ :name => "Tide Runner" }) })
+trap_b = OwnedBakugan.create!({ :owner => bot, :original_owner => bot, :bakugan => Bakugan.find_by!({ :name => "Rippler" }) })
 
 game = Game.start!(player_one: alice, player_two: bot)
 gp_a = game.game_players.find_by!({ :user => alice })
@@ -32,7 +32,8 @@ gate = GateCard.find_by!({ :name => setter == gp_a ? "Fire Field" : "Tide Field"
 
 session = RoundSession.start!(game: game, setter: setter, gate_card: gate,
                               units: { gp_a => owned_a, gp_b => owned_b },
-                              supports: { gp_a => piece_a, gp_b => piece_b })
+                              supports: { gp_a => piece_a },
+                              add_ons: { gp_b => trap_b })
 
 puts "Game seed #{game.seed}. #{setter.user.username} sets the Gate Card (#{gate.name}): #{owned_a.bakugan.name} vs #{owned_b.bakugan.name}."
 

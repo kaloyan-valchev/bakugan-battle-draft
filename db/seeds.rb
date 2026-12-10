@@ -57,6 +57,29 @@ add_abilities(tidecrest, [
 GateCard.find_or_create_by!({ :name => "Fire Field" }) { |g| g.element = "pyrus"; g.bonus_g_power = 100 }
 GateCard.find_or_create_by!({ :name => "Tide Field" }) { |g| g.element = "aquos"; g.bonus_g_power = 100 }
 
+# Traps fight as independent units, thrown in later for 1 action. They show all of
+# their abilities (at least 2), and are usually hybrids.
+def add_trap(name, element:, power:, rows:)
+  trap = Bakugan.find_or_create_by!({ :name => name }) do |b|
+    b.kind = "trap"
+    b.element = element
+    b.base_g_power = power
+  end
+  add_abilities(trap, rows)
+  trap
+end
+
+add_trap("Sparkfly", :element => "pyrus", :power => 380, :rows => [
+  ["Spark Reflect", [:defense, :attack], :defense, [[:nullify_ability, {}], [:subtract, { :amount => 60 }]]],
+  ["Flicker",       [:attack],           :attack,  [[:transfer, { :amount => 120 }]]]
+])
+
+add_trap("Rippler", :element => "aquos", :power => 360, :rows => [
+  ["Ripple Guard", [:defense], :defense, [[:add, { :amount => 150 }]]],
+  ["Wave Lash",    [:attack],  :attack,  [[:subtract, { :amount => 90 }]]],
+  ["Surge Mirror", [:defense, :attack], :defense, [[:nullify_ability, {}], [:subtract, { :amount => 50 }]]]
+])
+
 # Support pieces. A piece merges its G-Power when it is brought in (1 action),
 # applies its built-in effects, and adds its own abilities. Level 2 abilities
 # only work while the Gate Card that unlocks them is open.
@@ -88,4 +111,4 @@ add_piece(emberclaw, "Cinder Crusher", :power => 80, :color => "gold", :built_in
 add_piece(tidecrest, "Tide Runner", :power => 100, :color => "silver",
           :abilities => [["Runner Surge", [:defense], :defense, [[:add, { :amount => 120 }]]]])
 
-puts "Seeded #{Bakugan.count} Bakugan, #{Ability.count} abilities, #{GateCard.count} Gate Cards, #{SupportPiece.count} support pieces."
+puts "Seeded #{Bakugan.count} Bakugan (Traps included), #{Ability.count} abilities, #{GateCard.count} Gate Cards, #{SupportPiece.count} support pieces."

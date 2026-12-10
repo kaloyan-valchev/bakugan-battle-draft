@@ -22,7 +22,8 @@ class RoundUnit < ApplicationRecord
       name: owned_bakugan.bakugan.name,
       seat: seat.to_sym,
       element: owned_bakugan.bakugan.element,
-      base_power: base_g_power
+      base_power: base_g_power,
+      kind: owned_bakugan.bakugan.trap? ? :trap : :bakugan
     )
   end
 end

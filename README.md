@@ -18,7 +18,7 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 
 ## What has been tested
 
-- **The rules engine** (`lib/bakugan_engine/`): 90 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
+- **The rules engine** (`lib/bakugan_engine/`): 114 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
 - **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. It has since been run under Rails 8.1 on Ruby 3.3.6 (migrations, seeds, the demo, and the RSpec specs in `spec/models` and `spec/services`). **It has not been run under Ruby 4.0.5**, so the first run in the Codespace is the real test.
 - **Not tested:** anything involving controllers or views, because there are none yet.
 
@@ -27,7 +27,8 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 | File | Job |
 |---|---|
 | `battle_setup.rb` | Builds a battle whose hands are dealt from a seed, so a round can be stored as just *(seed + move list)* and rebuilt exactly |
-| `battle.rb` | The state machine for one battle: turns, the 2-action budget, threats and answers, skip-skip, caps, tie and loss results |
+| `battle.rb` | The state machine for one battle: turns, the 2-action budget, several units per side (a Trap, second Bakugan or support piece), combining, per-unit threats and defeats, skip-skip, caps, tie and loss results |
+| `support_piece.rb`, `add_on.rb` | A Battle Gear/Mobile Assault waiting to be brought in, and a Trap or second Bakugan waiting to be thrown in |
 | `ledger.rb` | The append-only move log. Works out which moves are voided (nullify chains, Time Warp) and each unit's current G-Power |
 | `effect_resolver.rb`, `formulas.rb` | Turns a card's effects into G-Power changes, once, when it is played (halving, clipping, "to base level") |
 | `hand.rb`, `hand_builder.rb` | The fluid 2/2/2 hand: fallbacks, refills, fusions as extras, held-back conditional cards, guaranteed Gate-negating spell |
@@ -60,6 +61,15 @@ You didn't state these outright, so I made a choice. Each one is a small change 
 8. **Halving** applies to numeric harm from cards with the attack role, rounded up to the nearest 10. For a transfer, both sides are halved.
 9. **Counters.** A double ability adds 2 to the ability count. A hybrid with an attack role adds 1 to the attack count.
 
+## Rules for several units (decided with you)
+
+- A card's *owner* is the unit whose hand holds it. An attack is judged between the owner's power and the power of the unit it is aimed at (`target_unit`, default: the opponent's main unit). An effect with scope `all` hits every unit on that side.
+- A defense or spell from either of your units can answer a threat to a unit. Its "self" effects land on the threatened unit unless you pass `for_unit`.
+- A threatened unit that is not answered is defeated by its margin, leaves the round with its cards, and its owner's Life Gauge drops. The round goes on until a side has no unit left. With two threats, each answer deals with one, and anything unanswered when the turn ends is defeated.
+- Throwing in a Trap or second Bakugan costs 1 action and can't answer a threat. Combining costs 1 action, pools the two units into one total, and defeats them together (the margin is charged once, and a margin of 500+ captures both).
+- Skip-skip and exhausted caps match your units highest against highest; a unit with no partner is unopposed.
+- A player brings one add-on: a support piece, a Trap, or a second Bakugan.
+
 ## Changes from the design we discussed
 
 - The `attribute` column is called **`element`**, because Rails reserves the word `attribute`.
@@ -69,7 +79,6 @@ You didn't state these outright, so I made a choice. Each one is a small change 
 
 ## Not built yet
 
-- **Several units per side.** `Battle` is 1v1 for now. Pairing and settlement for several units work and are tested, but bringing in a Trap or second Bakugan, and combining, are not in the state machine yet. Support pieces (Battle Gear and Mobile Assault) are in: `bring_in` costs 1 action, merges power, applies built-in effects like halving (including to the attack being answered), adds the piece's abilities, and unlocks level-2 abilities through the open Gate Card.
 - **Set-up moves in the log.** Setting the Gate Card and throwing in Bakugan happen before the battle and aren't logged as moves yet; the log starts with the battle itself.
 - **Effect operations** `block`, `revive`, and `detach` exist in the database but the engine rejects them, so don't use them in card data yet.
 - **`active_effects.link_id`** (pairing the two halves of a transfer) is never filled in.

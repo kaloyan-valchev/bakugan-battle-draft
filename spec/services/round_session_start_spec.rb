@@ -87,3 +87,62 @@ RSpec.describe(RoundSession, ".start!") do
     end
   end
 end
+
+RSpec.describe(RoundSession, "with a Trap") do
+  let(:alice) { make_user("alice") }
+  let(:bob) { make_user("bob") }
+  let(:game) { Game.start!(player_one: alice, player_two: bob, seed: 21) }
+  let(:gp) { game.game_players.index_by(&:user_id) }
+  let(:gate) { GateCard.create!({ :name => "Reactor", :element => "pyrus", :bonus_g_power => 50 }) }
+  let(:alice_main) { own(alice, make_bakugan("Drago", power: 800)) }
+  let(:bob_main) { own(bob, make_bakugan("Preyas", power: 700)) }
+  let(:alice_trap) { own(alice, make_bakugan("Sparkfly", power: 400, kind: "trap")) }
+
+  before { [alice, bob].each { |user| OwnedGateCard.create!({ :owner => user, :gate_card => gate }) } }
+
+  def begin_round(add_ons: { gp[alice.id] => alice_trap }, supports: {})
+    RoundSession.start!(game: game, setter: game.next_setter, gate_card: gate,
+                        units: { gp[alice.id] => alice_main, gp[bob.id] => bob_main },
+                        add_ons: add_ons, supports: supports)
+  end
+
+  it "creates the Trap as an add-on unit that is not in the fight yet" do
+    session = begin_round
+    seat = session.seat_of(gp[alice.id])
+    expect(session.units_for(seat).map(&:role)).to(eq(%w[main add_on]))
+    expect(session.battle.units_in_fight(seat).length).to(eq(1))
+    expect(session.hand_for(gp[alice.id]).map { |entry| entry.round_unit.role }.uniq).to(eq(%w[main]))
+  end
+
+  it "refuses a player who brings both a support piece and a Trap" do
+    piece = OwnedSupportPiece.create!({ :owned_bakugan => alice_main, :support_piece => make_gear(alice_main.bakugan) })
+    expect { begin_round(supports: { gp[alice.id] => piece }) }
+      .to(raise_error(RoundSession::CannotStart, /only one add-on/))
+  end
+
+  it "refuses a Trap that belongs to someone else" do
+    expect { begin_round(add_ons: { gp[alice.id] => own(bob, make_bakugan("Hylash", kind: "trap")) }) }
+      .to(raise_error(RoundSession::CannotStart, /isn't owned/))
+  end
+
+  it "plays whole rounds with the computer, saving every move and rebuilding the same result" do
+    5.times do |i|
+      game = Game.start!(player_one: alice, player_two: bob, seed: 100 + i)
+      gp = game.game_players.index_by(&:user_id)
+      session = RoundSession.start!(game: game, setter: game.next_setter, gate_card: gate,
+                                    units: { gp[alice.id] => alice_main, gp[bob.id] => bob_main },
+                                    add_ons: { gp[alice.id] => alice_trap })
+      computer = BakuganEngine::ComputerPlayer.new(rng: Random.new(i))
+      until session.finished?
+        seat = session.battle.current_seat
+        session.act_option!(session.game_player_for(seat), computer.choose(session.battle, seat))
+      end
+
+      reloaded = RoundSession.load(Round.find(session.round.id))
+      expect(reloaded.battle.result.to_h).to(eq(session.battle.result.to_h))
+      expect(reloaded.battle.outcomes.map(&:to_a)).to(eq(session.battle.outcomes.map(&:to_a)))
+      defeated = session.round.round_players.flat_map(&:round_units).select { |u| u.status == "defeated" }.map(&:id)
+      expect(defeated.sort).to(eq(session.battle.defeated_unit_ids.sort))
+    end
+  end
+end
