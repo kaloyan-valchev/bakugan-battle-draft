@@ -182,6 +182,16 @@ module BakuganEngine
       Marshal.load(Marshal.dump(self))
     end
 
+    # A copy for `seat` to think with: the other player's hand is replaced by one
+    # unknown card, so nothing hidden can leak into the computer's decisions. The
+    # unknown card keeps the opponent "able to play" until they hit the public
+    # 6-ability cap, which is all a human could tell from the table.
+    def masked_for(seat)
+      copy = deep_copy
+      copy.mask_hand!(BakuganEngine.opponent_of(seat))
+      copy
+    end
+
     # The moves as plain data: enough to rebuild this battle later with #replay.
     def log_entries
       moves.map do |m|
@@ -204,6 +214,13 @@ module BakuganEngine
         end
       end
       self
+    end
+
+    protected
+
+    def mask_hand!(seat)
+      unknown = Card.new(id: -1, name: "unknown card", categories: [:spell])
+      @hands[seat] = Hand.new(entries: [Hand::Entry.new(unknown, :spell)], reserve: [])
     end
 
     private

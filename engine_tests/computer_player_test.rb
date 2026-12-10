@@ -67,4 +67,60 @@ describe ComputerPlayer do
       _(b.abilities_used.values.max).must_be :<=, MAX_ABILITIES
     end
   end
+
+  describe "when it cannot avoid losing" do
+    def threatened_battle(hand)
+      atk = card(1, [:attack], [fx(:subtract, amount: 300)])
+      b = battle(p1: 600, p2: 700, p1_hand: hand, p2_hand: [atk, spare(98)])
+      b.play_ability(:p2, atk)   # P1 is left at 300 against 700
+      b
+    end
+
+    it "prefers a tie to a loss" do
+      tie = card(2, [:defense], [fx(:add, amount: 400)])
+      weak = card(3, [:defense], [fx(:add, amount: 50)])
+      10.times do |seed|
+        b = threatened_battle([tie, weak])
+        choice = ComputerPlayer.new(rng: Random.new(seed)).choose(b, :p1)
+        _(choice[:card]&.id).must_equal 2
+      end
+    end
+
+    it "takes the smallest loss, rather than a skip or a hopeless card" do
+      small = card(2, [:defense], [fx(:add, amount: 50)])
+      bigger = card(3, [:defense], [fx(:add, amount: 150)])
+      10.times do |seed|
+        b = threatened_battle([small, bigger])
+        choice = ComputerPlayer.new(rng: Random.new(seed)).choose(b, :p1)
+        _(choice[:card]&.id).must_equal 3
+      end
+    end
+  end
+
+  it "does not skip when that lets the opponent end the battle by skipping back" do
+    b = battle(p1: 600, p2: 700, p1_hand: [spare(1), spare(2)], p2_hand: [spare(98)])
+    b.skip(:p2)
+    b.play_ability(:p1, spare(1))   # P1 is behind, with one action left
+
+    10.times do |seed|
+      choice = ComputerPlayer.new(rng: Random.new(seed)).choose(b, :p1)
+      _(choice[:kind]).must_equal :ability
+    end
+  end
+
+  it "never looks at the opponent's hand" do
+    b = battle(p1: 600, p2: 700, p1_hand: [spare(1)], p2_hand: [])
+    b.skip(:p2)
+
+    # In the real battle, playing P1's last card leaves nobody with a card, so it ends.
+    real = b.deep_copy
+    real.play_ability(:p1, spare(1))
+    _(real.finished?).must_equal true
+
+    # The computer's masked view doesn't know P2's hand is empty, so it isn't told.
+    masked = b.masked_for(:p1)
+    masked.play_ability(:p1, spare(1))
+    _(masked.finished?).must_equal false
+    _(b.hand(:p2)).must_be_empty
+  end
 end
