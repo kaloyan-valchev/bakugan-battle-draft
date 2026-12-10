@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= content_for(:title) || "Bakugan Battle (Draft)" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= yield :head %>
+
+    <%# Enable PWA manifest for installable apps (make sure to enable in config/routes.rb too!) %>
+    <%#= tag.link rel: "manifest", href: pwa_manifest_path(format: :json) %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+
+    <!-- The official Tailwind CSS browser build -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3"></script>
+
+    <!-- Our own stylesheet, built on top of Tailwind -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/firstdraft/tailwind.appdev.css@latest/tailwind.appdev.css">
+
+    <%# Includes all stylesheet files in app/assets/stylesheets %>
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body class="appdev-styles">
+    <header>
+      <div class="container-two-thirds">
+        <nav>
+          <ul>
+            <li>
+              <strong><a href="/">Bakugan Battle (Draft)</a></strong>
+            </li>
+          </ul>
+          <% if current_user.present? %>
+            <ul>
+              <li>
+                <a href="/users/edit">Edit profile</a>
+              </li>
+            </ul>
+          <% else %>
+            <ul>
+              <li>
+                <a href="/users/sign_up">Sign up</a>
+              </li>
+              <li>
+                <a href="/users/sign_in">Sign in</a>
+              </li>
+              <li>
+                <form action="/users/sign_out" method="post">
+                  <input type="hidden" name="_method" value="delete">
+
+                  <button type="submit" class="nav-link">
+                    Sign out
+                  </button>
+                </form>
+              </li>
+            </ul>
+          <% end %>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="container-two-thirds">
+        <% if notice.present? %>
+          <div class="text-green-600">
+            <%= notice %>
+          </div>
+        <% end %>
+
+        <% if alert.present? %>
+          <div class="text-red-600">
+            <%= alert %>
+          </div>
+        <% end %>
+
+        <%= yield %>
+      </div>
+    </main>
+  </body>
+</html>

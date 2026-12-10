@@ -1,2 +1,78 @@
-# bakugan-battle-draft
-Initial version of the Bakugan Battle app.
+# Bakugan Battle (Draft)
+
+A turn-based Bakugan battle game built with Rails, based on the anime rules of New Vestroia and Gundalian Invaders (where the anime is unclear, the rules are our own). This is a first draft: the rules engine and the database layer are in place, and the screens are not built yet.
+
+This is a complete Rails 8.1 project (Postgres, Devise, Codespaces devcontainer), started from the course skeleton with the bulletin-board assignment's code removed. `LICENSE.txt` is the course skeleton's license; keep it.
+
+## Running it
+
+In a Codespace, the database is already running and `bin/setup` runs automatically, which also applies the migrations.
+
+```
+bin/rails db:seed                          # two sample Bakugan (8 abilities each) and two Gate Cards
+bin/rails runner script/demo_round.rb      # plays one whole round, computer vs computer, through the database
+ruby engine_tests/run_all.rb               # the 70 rules-engine tests (plain Ruby, no Rails needed)
+```
+
+`script/demo_round.rb` prints the move log, then reloads the round from its saved moves to confirm it rebuilds the same result. If anything fails, copy the error message; it shows which part needs fixing.
+
+## What has been tested
+
+- **The rules engine** (`lib/bakugan_engine/`): 70 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
+- **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. **It has not been run under Rails 8.1 itself or under Ruby 4.0.5**, so the first run in the Codespace is the real test.
+- **Not tested:** anything involving controllers or views, because there are none yet.
+
+## What the engine does
+
+| File | Job |
+|---|---|
+| `battle_setup.rb` | Builds a battle whose hands are dealt from a seed, so a round can be stored as just *(seed + move list)* and rebuilt exactly |
+| `battle.rb` | The state machine for one battle: turns, the 2-action budget, threats and answers, skip-skip, caps, tie and loss results |
+| `ledger.rb` | The append-only move log. Works out which moves are voided (nullify chains, Time Warp) and each unit's current G-Power |
+| `effect_resolver.rb`, `formulas.rb` | Turns a card's effects into G-Power changes, once, when it is played (halving, clipping, "to base level") |
+| `hand.rb`, `hand_builder.rb` | The fluid 2/2/2 hand: fallbacks, refills, fusions as extras, held-back conditional cards, guaranteed Gate-negating spell |
+| `resolution.rb`, `unit_pairing.rb` | Life Gauge loss, capture at 500+, draw, and the "highest against highest" pairing for several units |
+| `computer_player.rb` | Plays not to lose: tries each move on a copy of the battle and avoids the ones that lose immediately |
+| `conditions.rb` | Condition rules, one named rule per card condition |
+| `card.rb`, `effect.rb`, `unit.rb`, `gate_card.rb`, `move.rb` | The plain objects the engine works with |
+
+The Rails models connect to it with `ability.to_engine_card`, `effect.to_engine_effect`, `round_unit.to_engine_unit(seat)`, and `gate_card.to_engine_gate`.
+
+## How a round is saved
+
+A round is stored as its **inputs**: the seed (game seed + round number) and the list of moves. To act, `RoundSession` rebuilds the engine battle by replaying the saved moves, applies the new move, then saves it and refreshes the cached columns (G-Power, counters, hands, which moves are voided, Life Gauges, captures). Nothing derived is ever the source of truth, so a bug in a cache can't corrupt a game: `RoundSession#sync!` rebuilds all of it.
+
+Two things this depends on, both covered by tests: dealing hands from a seed is deterministic (the card pool is read in `id` order), and replaying a log gives an identical battle (60 seeded battles, including Time Warp, nullify chains, and refills).
+
+Seats: inside a round, the player who set the Gate Card is engine seat `:p1` and the other is `:p2`.
+
+## Rules I had to interpret
+
+You didn't state these outright, so I made a choice. Each one is a small change in `battle.rb` if you disagree.
+
+1. **What counts as a threat.** An attack-role move that leaves the attacker *not behind* (equal or ahead). The threatened player must answer it immediately. At equal power, a failed answer has a margin of 0, so it comes out as a tie.
+2. **How a bad answer loses.** A skip or a counter-attack while threatened loses at once, with the margin measured before the move. A defense that falls short loses with the margin measured after its effects.
+3. **Skip-skip** means two consecutive skips by *different* players. One player skipping both of their actions does not end the battle.
+4. **Caps exhausted** means neither player can legally play any card. If only one side is out of cards, the battle keeps going.
+5. **Opening the Gate Card** can be done by either player, once. Under threat it counts as a defense if it lifts the player above the attacker.
+6. **Nullify** targets the opponent's latest active ability by default. A specific earlier one can be passed in.
+7. **Time Warp** voids abilities and Gate openings after the chosen move. Throws, combines, and skips are untouched. Point 0 rewinds everything. Counters never go back down.
+8. **Halving** applies to numeric harm from cards with the attack role, rounded up to the nearest 10. For a transfer, both sides are halved.
+9. **Counters.** A double ability adds 2 to the ability count. A hybrid with an attack role adds 1 to the attack count.
+
+## Changes from the design we discussed
+
+- The `attribute` column is called **`element`**, because Rails reserves the word `attribute`.
+- `effects` has a **`side`** column ("self" or "opponent"), which I had left out. Without it an effect can't say who it acts on. It defaults per operation, so a halving effect acts on yourself.
+- `active_effects` has **no `active` flag**. Whether an effect still counts is read from whether its move was voided.
+- **Hands refill inside the battle.** They used to refill after the end-of-action check, which could end a battle early.
+
+## Not built yet
+
+- **Several units per side.** `Battle` is 1v1 for now. Pairing and settlement for several units work and are tested, but bringing in a Trap, second Bakugan, or support piece, and combining, are not in the state machine yet.
+- **Set-up moves in the log.** Setting the Gate Card and throwing in Bakugan happen before the battle and aren't logged as moves yet; the log starts with the battle itself.
+- **Effect operations** `block`, `revive`, and `detach` exist in the database but the engine rejects them, so don't use them in card data yet.
+- **`active_effects.link_id`** (pairing the two halves of a transfer) is never filled in.
+- **Controllers, views, and the live battle screen.**
+- **Card data.** The seeds file with creative Bakugan profiles.
+- The computer player looks only one move ahead.

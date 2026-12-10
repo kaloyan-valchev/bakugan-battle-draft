@@ -1,0 +1,25 @@
+# Battle Gear or Mobile Assault. It merges its G-Power into its Bakugan and
+# has no independent attack or defense.
+class SupportPiece < ApplicationRecord
+  KINDS = %w[battle_gear mobile_assault].freeze
+  COLORS = %w[gold silver bronze].freeze   # stored, but they do nothing yet
+
+  validates(:name, presence: true)
+  validates(:kind, inclusion: { in: KINDS })
+  validates(:color, inclusion: { in: COLORS }, allow_nil: true)
+  validates(:base_g_power, numericality: { only_integer: true, greater_than_or_equal_to: 0 })
+
+  has_many(:bakugan_links, class_name: "BakuganSupportPiece", foreign_key: "support_piece_id", dependent: :destroy)
+  has_many(:bakugans, through: :bakugan_links, source: :bakugan)
+
+  has_many(:abilities, class_name: "Ability", foreign_key: "support_piece_id", dependent: :destroy, inverse_of: :support_piece)
+  has_many(:built_in_effects, class_name: "Effect", foreign_key: "support_piece_id", dependent: :destroy)
+
+  has_many(:owned_support_pieces, class_name: "OwnedSupportPiece", foreign_key: "support_piece_id")
+
+  # 0.5 for a piece like Battle Crusher that halves incoming attacks, else 1.0.
+  def incoming_attack_factor
+    halvings = built_in_effects.where({ :operation => "halve_incoming" }).count
+    0.5**halvings
+  end
+end
