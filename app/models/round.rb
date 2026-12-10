@@ -11,4 +11,9 @@ class Round < ApplicationRecord
 
   has_many(:round_players, class_name: "RoundPlayer", foreign_key: "round_id", dependent: :destroy)
   has_many(:moves, class_name: "Move", foreign_key: "round_id", dependent: :destroy)
+
+  # Changes whenever something happens that a waiting player's screen should show.
+  def change_token
+    "#{moves.maximum(:number)}-#{status}"
+  end
 end

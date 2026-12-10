@@ -2,7 +2,7 @@
 <% round_over = @session.finished? %>
 
 <% if @waiting_on_human %>
-  <div data-controller="poll"></div>
+  <div data-controller="poll" data-poll-url-value="/rounds/<%= @round.id %>/status" data-poll-token-value="<%= @round.change_token %>"></div>
 <% end %>
 
 <h1>Round <%= @round.number %> against <%= @opponent_user.username %></h1>

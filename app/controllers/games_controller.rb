@@ -25,6 +25,12 @@ class GamesController < ApplicationController
     redirect_to("/games/#{game.id}", { :notice => notice })
   end
 
+  def status
+    return unless load_game_for_player(params.fetch(:path_id))
+
+    render({ :json => { :token => @game.change_token } })
+  end
+
   # Answers the "may Bakugan be captured in this game?" question, once, before round 1.
   def capture
     return unless load_game_for_player(params.fetch(:path_id))

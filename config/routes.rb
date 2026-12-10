@@ -7,6 +7,10 @@ Rails.application.routes.draw do
   post("/games", { :controller => "games", :action => "create" })
   get("/games/:path_id", { :controller => "games", :action => "show" })
 
+  # Tiny JSON check the waiting screens poll, so they only reload when something changed.
+  get("/games/:path_id/status", { :controller => "games", :action => "status" })
+  get("/rounds/:path_id/status", { :controller => "rounds", :action => "status" })
+
   # Each player says whether Bakugan may be captured in this game.
   post("/games/:path_id/capture", { :controller => "games", :action => "capture" })
 

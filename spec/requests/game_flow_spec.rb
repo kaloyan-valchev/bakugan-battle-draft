@@ -129,6 +129,29 @@ RSpec.describe("Playing a game", type: :request) do
       expect(response.body).to(match(/support piece|add-on|not/i))
     end
 
+    it "gives waiting screens a small status that changes when a move is made, and only to the players" do
+      game = start_round
+      round = game.rounds.first
+      get("/rounds/#{round.id}/status")
+      before = JSON.parse(response.body)["token"]
+      get("/games/#{game.id}/status")
+      expect(JSON.parse(response.body)["token"]).to(be_present)
+
+      session = RoundSession.load(round)
+      mine = game.game_player_for(alice)
+      session.act!(mine, kind: "skip") if session.battle.current_seat == session.seat_of(mine)
+      session.act!(session.game_player_for(session.battle.current_seat), kind: "skip") unless session.finished?
+      get("/rounds/#{round.id}/status")
+      expect(JSON.parse(response.body)["token"]).not_to(eq(before))
+
+      sign_out(alice)
+      sign_in(player("mallory", ["Emberclaw"]))
+      get("/rounds/#{round.id}/status")
+      expect(response).to(redirect_to("/"))
+      get("/games/#{game.id}/status")
+      expect(response).to(redirect_to("/"))
+    end
+
     it "keeps other players out of the round" do
       game = start_round
       sign_out(alice)

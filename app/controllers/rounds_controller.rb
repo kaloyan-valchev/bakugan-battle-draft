@@ -34,6 +34,10 @@ class RoundsController < ApplicationController
     redirect_to("/rounds/#{@round.id}", { :alert => error.message })
   end
 
+  def status
+    render({ :json => { :token => @round.change_token } })
+  end
+
   private
 
   def load_round

@@ -59,6 +59,13 @@ class Game < ApplicationRecord
     capture_decided? && game_players.all? { |gp| capture_consent[gp.user_id.to_s] == true }
   end
 
+  # Changes whenever something happens that a waiting player's screen should show:
+  # a pick, a capture answer, a round starting or ending, the game finishing.
+  def change_token
+    [rounds.count, rounds.order(:number).last&.status, pending_picks.keys.sort.join(","),
+     capture_consent.keys.sort.join(","), status].join("|")
+  end
+
   def current_round
     rounds.find_by({ :status => "active" })
   end

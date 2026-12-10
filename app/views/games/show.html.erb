@@ -17,7 +17,7 @@
       <%= @game.capture_enabled? ? "A unit that loses by 500 or more is captured, and that ends the game." : "A big loss only costs Life Gauge. Nobody loses a Bakugan." %></p>
   <% elsif @game.capture_answered_by?(current_user) %>
     <p>You said <%= @game.capture_consent[current_user.id.to_s] ? "yes" : "no" %>. Waiting for <%= @opponent.username %> to answer.</p>
-    <div data-controller="poll"></div>
+    <div data-controller="poll" data-poll-url-value="/games/<%= @game.id %>/status" data-poll-token-value="<%= @game.change_token %>"></div>
   <% else %>
     <p><%= @opponent.username %> wants to play with capture <%= @game.capture_consent[@game.opponent_player_of(current_user).user_id.to_s] ? "on" : "off" %>.
       If a Bakugan loses a battle by 500 or more, it can be captured (the winner keeps it) and the game ends. Do you allow capture in this game?</p>
@@ -45,7 +45,7 @@
   </p>
   <% if @i_picked %>
     <p>Your roster is locked in. Waiting for <%= @opponent.username %>.</p>
-    <div data-controller="poll"></div>
+    <div data-controller="poll" data-poll-url-value="/games/<%= @game.id %>/status" data-poll-token-value="<%= @game.change_token %>"></div>
   <% else %>
     <p><a href="/games/<%= @game.id %>/picks/new">Pick your roster</a></p>
   <% end %>
