@@ -69,7 +69,7 @@ RSpec.describe(RoundSession, ".start!") do
 
   describe "with a support piece" do
     let(:alice_bakugan) { alice_unit.bakugan }
-    let(:piece) { OwnedSupportPiece.create!({ :owned_bakugan => alice_unit, :support_piece => make_gear(alice_bakugan, power: 120) }) }
+    let(:piece) { OwnedSupportPiece.create!({ :owned_bakugan => alice_unit, :support_piece => make_gear(alice_bakugan, power: 150) }) }
 
     it "refuses a piece attached to a different Bakugan" do
       other = own(alice, make_bakugan("Other"))
@@ -90,12 +90,12 @@ RSpec.describe(RoundSession, ".start!") do
       end
 
       session.act!(gp[alice.id], kind: "bring_in")
-      expect(unit.reload.piece_g_power).to(eq(120))
-      expect(unit.current_g_power).to(eq(920))
+      expect(unit.reload.piece_g_power).to(eq(150))
+      expect(unit.current_g_power).to(eq(950))
       expect(session.hand_for(gp[alice.id]).map { |entry| entry.ability.name }).to(include("Gear Guard"))
 
       rebuilt = RoundSession.load(session.round.reload)
-      expect(rebuilt.battle.power(alice_seat)).to(eq(920))
+      expect(rebuilt.battle.power(alice_seat)).to(eq(950))
     end
   end
 end

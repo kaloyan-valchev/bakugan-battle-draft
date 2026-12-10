@@ -18,6 +18,13 @@ module BakuganEngine
   #  - When a battle ends without a clear loser, units are matched highest against
   #    highest and the higher G-Power wins each pair.
   class Battle
+    # Lets a single Gate Card effect go through the same resolver as a card's effects.
+    GateEffectSource = Struct.new(:effects) do
+      def attack?
+        false
+      end
+    end
+
     Result = Struct.new(:outcome, :winner, :loser, :margin, :reason, keyword_init: true)
 
     # One unit (or combined group) losing: who loses, by how much, and which units go.
@@ -256,6 +263,7 @@ module BakuganEngine
 
       threats = pending_against(seat)
       move = record(Move.new(number: @ledger.next_number, seat: seat, type: :open_gate))
+      apply_gate_effects(seat, move)
       after_effect_action(seat, move, threats)
     end
 
@@ -396,6 +404,7 @@ module BakuganEngine
     def masked_for(seat)
       copy = deep_copy
       copy.mask_hands!(BakuganEngine.opponent_of(seat))
+      copy.mask_gate!(seat)
       copy
     end
 
@@ -429,6 +438,14 @@ module BakuganEngine
     end
 
     protected
+
+    # A closed Gate Card that the other player set is unknown to `seat`.
+    def mask_gate!(seat)
+      gate = @ledger.gate
+      return unless gate && gate.setter && gate.setter != seat && @ledger.gate_state == :closed
+
+      @ledger.hide_gate!
+    end
 
     def mask_hands!(seat)
       unknown = Card.new(id: -1, name: "unknown card", categories: [:spell])
@@ -596,6 +613,28 @@ module BakuganEngine
 
       owner = effect.param(:of) == "own_last" ? seat : BakuganEngine.opponent_of(seat)
       @ledger.moves.any? { |m| m.type == :ability && m.seat == owner && @ledger.active?(m) && m.contributions.any? }
+    end
+
+    # The Gate Card's own effects, worked out as it opens. Each acts for the setter, or for
+    # whoever opens it if it says so.
+    def apply_gate_effects(opener, move)
+      gate = @ledger.gate
+      return if gate.effects.empty?
+
+      gate.effects.each do |effect|
+        acting = effect.param(:for, "setter") == "opener" ? opener : gate.setter
+        one = GateEffectSource.new([effect])
+        EffectResolver.apply(move, one, acting, @ledger, gate_context(acting))
+        apply_revives(acting, one, move)
+      end
+    end
+
+    # Who a Gate Card effect lands on: the acting seat's main unit still in the fight (or, if it
+    # has fallen, whichever is left) against the opponent's.
+    def gate_context(seat)
+      mine = units_in_fight(seat)
+      theirs = units_in_fight(BakuganEngine.opponent_of(seat))
+      EffectResolver::Context.new(self_unit: mine.first, target_unit: theirs.first, own_units: mine, their_units: theirs)
     end
 
     # Revive effects need the hands and the defeat list, so they are applied here.

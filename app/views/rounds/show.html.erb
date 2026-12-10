@@ -61,8 +61,14 @@
       <strong><%= gate.name %></strong> (<%= gate.element || "no attribute" %>, +<%= gate.bonus_g_power %> G to matching units)
       <%= @round.gate_nullified ? "— nullified, no effect" : "— open" %>
     </p>
+    <% if gate.effects.any? %>
+      <p><small>Effect: <%= gate_effects_text(gate, @round.setter.user.username, @session.game_player_for(BakuganEngine.opponent_of(@session.seat_of(@round.setter))).user.username) %></small></p>
+    <% end %>
   <% elsif @round.setter_id == @my_gp.id %>
     <p>Face down. You set <strong><%= gate.name %></strong> (<%= gate.element || "no attribute" %>, +<%= gate.bonus_g_power %> G). Either player can open it.</p>
+    <% if gate.effects.any? %>
+      <p><small>Effect when opened: <%= gate_effects_text(gate, "you", @opponent_user.username) %></small></p>
+    <% end %>
   <% else %>
     <p>A face-down Gate Card. Either player can open it.</p>
   <% end %>

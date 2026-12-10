@@ -90,6 +90,11 @@ module BakuganEngine
       end
     end
 
+    # For a player's private view: swap a closed Gate Card they didn't set for a blank one.
+    def hide_gate!
+      @gate = GateCard.new(id: -1, name: "face-down Gate Card", setter: @gate.setter)
+    end
+
     # :closed (not opened, or its opening was rewound), :open, or :nullified
     def gate_state
       opening = @moves.reverse.find { |m| m.type == :open_gate }

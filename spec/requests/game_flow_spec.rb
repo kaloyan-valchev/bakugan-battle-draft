@@ -90,6 +90,18 @@ RSpec.describe("Playing a game", type: :request) do
       expect(response.body.include?("A face-down Gate Card")).to(eq(!setter_is_me))
     end
 
+    it "shows an unopened Gate Card's effect only to the player who set it" do
+      post("/games", { :params => {} })
+      game = Game.order(:id).last
+      surge = GateCard.find_by!({ :name => "Ember Surge" })
+      post("/games/#{game.id}/picks", { :params => { :main => main_id(alice, "Emberclaw"), :add_on => "none", :gate_card => surge.id } })
+      round = game.rounds.first
+      get("/rounds/#{round.id}")
+      alice_set_it = round.setter.user == alice
+      expect(response.body.include?("Effect when opened")).to(eq(alice_set_it))
+      expect(response.body.include?("gains 100 G-Power")).to(eq(alice_set_it))
+    end
+
     it "plays a move, lets the computer answer, and refuses a move out of turn" do
       game = start_round
       round = game.rounds.first

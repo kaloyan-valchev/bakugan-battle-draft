@@ -18,9 +18,9 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 
 ## What has been tested
 
-- **The rules engine** (`lib/bakugan_engine/`): 139 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
+- **The rules engine** (`lib/bakugan_engine/`): 156 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
 - **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. It has since been run under Rails 8.1 on Ruby 3.3.6 (migrations, seeds, the demo, and the RSpec specs in `spec/models` and `spec/services`). **It has not been run under Ruby 4.0.5**, so the first run in the Codespace is the real test.
-- **The web layer** (`spec/requests/game_flow_spec.rb`): 12 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 34 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
+- **The web layer** (`spec/requests/game_flow_spec.rb`): 12 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 41 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
 
 ## What the engine does
 
@@ -76,6 +76,16 @@ These four effects can mean many things, so each card says exactly what it does 
 | `multiply` | `of`: `"own_last"`, `"opponent_last"` or `"power"`. `factor` (default 2). `reflect: true` (only with `opponent_last`). | Multiplies that ability's G-Power changes (or a unit's G-Power). With `reflect`, the opponent's last ability is undone and lands on its own unit instead, times the factor (Wall Burst). |
 
 Stormwing in the seeds uses all four.
+
+## Gate Cards with effects
+
+A Gate Card has an attribute bonus and can also have effects of its own (`effects` with `gate_card_id`). They resolve when the card is opened, like an ability's effects, and they act **for the player who set the Gate Card**, whoever opens it ("self" is the setter, "opponent" is the setter's opponent). An effect can say `"for" => "opener"` in its params to act for whoever opens it instead (Hush Gate blocks the opener's attacks). Nullifying the Gate Card or Time Warp takes every effect away with the bonus. A Gate Card can use add, subtract, transfer, set, halve_incoming, block, detach, multiply and revive; it can't nullify or time warp. The Gate Card is saved with the round (`rounds.gate_snapshot`), the computer can't see a closed Gate Card the human set, and the setter (only) sees its effect text while it is face down.
+
+## Numbers come in multiples of 50
+
+Base G-Powers (Bakugan, Traps, support pieces), Gate Card bonuses and fixed effect amounts must be multiples of 50; the models reject anything else. Amounts worked out during play can still land on other multiples of 10 (halving rounds up to the next 10).
+
+Mobile Assault pieces behave exactly like Battle Gear for now.
 
 ## Rules for several units (decided with you)
 

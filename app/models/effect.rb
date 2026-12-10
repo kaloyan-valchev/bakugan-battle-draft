@@ -19,6 +19,8 @@ class Effect < ApplicationRecord
   validate(:exactly_one_owner)
   validate(:numeric_operations_have_an_amount)
   validate(:engine_accepts_the_effect)
+  validate(:amounts_are_multiples_of_50)
+  validate(:fits_its_owner)
 
   belongs_to(:ability, class_name: "Ability", foreign_key: "ability_id", optional: true, inverse_of: :effects)
   belongs_to(:gate_card, class_name: "GateCard", foreign_key: "gate_card_id", optional: true, inverse_of: :effects)
@@ -43,6 +45,21 @@ class Effect < ApplicationRecord
   def exactly_one_owner
     owners = [ability, gate_card, support_piece].compact.length
     errors.add(:base, "an effect needs exactly one owner") unless owners == 1
+  end
+
+  # Fixed G-Power amounts on cards come in multiples of 50. (Amounts worked out in play, like
+  # halving, can land on other multiples of 10.)
+  def amounts_are_multiples_of_50
+    return if amount.nil? || (amount % 50).zero?
+
+    errors.add(:amount, "must be a multiple of 50")
+  end
+
+  # A Gate Card only has the effects the engine allows it.
+  def fits_its_owner
+    return unless gate_card && !BakuganEngine::GateCard::ALLOWED_OPS.include?(operation.to_s.to_sym)
+
+    errors.add(:operation, "can't be used on a Gate Card")
   end
 
   # Block, revive, detach and multiply say what they mean in `params`; the engine knows

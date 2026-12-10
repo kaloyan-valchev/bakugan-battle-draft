@@ -43,7 +43,7 @@ RSpec.describe("Block, revive, detach and multiply cards") do
       bakugan = Bakugan.create!({ :name => name, :element => "ventus", :base_g_power => 800 })
       rows = [
         ["Cut", { :is_attack => true }, "attack", [["subtract", { :amount => 100 }]]],
-        ["Siphon", { :is_attack => true }, "attack", [["transfer", { :amount => 120 }]]],
+        ["Siphon", { :is_attack => true }, "attack", [["transfer", { :amount => 150 }]]],
         ["Shield", { :is_defense => true }, "defense", [["add", { :amount => 150 }]]],
         ["Wall Burst", { :is_defense => true }, "defense", [["multiply", { :params => { "of" => "opponent_last", "reflect" => true } }]]],
         ["Lock", { :is_spell => true }, "spell", [["block", { :params => { "what" => "attacks", "lasts" => 2 } }]]],

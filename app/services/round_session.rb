@@ -32,7 +32,8 @@ class RoundSession
     round = nil
     ApplicationRecord.transaction do
       number = game.rounds.count + 1
-      round = Round.create!({ :game => game, :number => number, :setter => setter, :gate_card => gate_card })
+      round = Round.create!({ :game => game, :number => number, :setter => setter, :gate_card => gate_card,
+                              :gate_snapshot => gate_card.to_engine_gate(setter: setter.seat).to_h })
 
       units.each do |game_player, owned_bakugan|
         piece = supports[game_player]
@@ -209,7 +210,11 @@ class RoundSession
     pools = {}
     supports = {}
     add_ons = {}
-    gate = round.gate_card&.to_engine_gate
+    gate = if round.gate_snapshot.present?
+      BakuganEngine::GateCard.from_h(round.gate_snapshot)
+    else
+      round.gate_card&.to_engine_gate(setter: seat_of(round.setter))
+    end
 
     BakuganEngine::SEATS.each do |seat|
       unit = unit_for(seat)

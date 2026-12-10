@@ -25,6 +25,29 @@ module ApplicationHelper
     end
   end
 
+  # What a Gate Card's effects do, in words: "Alice's units gain 100 G-Power", with whoever it
+  # acts for named (the setter, or whoever opens it).
+  def gate_effects_text(gate, setter_name, other_name)
+    gate.effects.map do |effect|
+      opener = (effect.params || {})["for"] == "opener"
+      actor = opener ? "whoever opens it" : setter_name
+      rival = opener ? "the other player" : other_name
+      target = effect.side == "self" ? actor : rival
+      amount = effect.formula_key.present? ? effect.formula_key.humanize.downcase : effect.amount
+
+      case effect.operation
+      when "add" then "#{target} gains #{amount} G-Power"
+      when "subtract" then "#{target} loses #{amount} G-Power"
+      when "transfer" then "#{amount} G-Power moves from #{rival} to #{actor}"
+      when "set" then "#{target}'s G-Power becomes #{amount}"
+      when "halve_incoming" then "attacks aimed at #{target} are halved"
+      when "block" then "#{block_text(effect).sub(/\A(you|the opponent)/, target)}"
+      when "detach" then "#{target}'s support piece is detached"
+      else effect_text(effect)
+      end
+    end.join("; ")
+  end
+
   def block_text(effect)
     params = effect.params || {}
     what = Array(params["what"]).map { |w| BLOCK_WORDS.fetch(w, w) }.to_sentence

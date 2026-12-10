@@ -8,6 +8,7 @@ class SupportPiece < ApplicationRecord
   validates(:kind, inclusion: { in: KINDS })
   validates(:color, inclusion: { in: COLORS }, allow_nil: true)
   validates(:base_g_power, numericality: { only_integer: true, greater_than_or_equal_to: 0 })
+  validate(:base_g_power_is_a_multiple_of_50)
 
   has_many(:bakugan_links, class_name: "BakuganSupportPiece", foreign_key: "support_piece_id", dependent: :destroy)
   has_many(:bakugans, through: :bakugan_links, source: :bakugan)
@@ -33,5 +34,13 @@ class SupportPiece < ApplicationRecord
   def incoming_attack_factor
     halvings = built_in_effects.where({ :operation => "halve_incoming" }).count
     0.5**halvings
+  end
+
+  private
+
+  def base_g_power_is_a_multiple_of_50
+    return if base_g_power.nil? || (base_g_power % 50).zero?
+
+    errors.add(:base_g_power, "must be a multiple of 50")
   end
 end
