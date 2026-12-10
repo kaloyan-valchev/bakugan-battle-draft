@@ -11,7 +11,7 @@
         <p>
           <label>
             <input type="radio" name="main" value="<%= owned.id %>" <%= "checked" if index.zero? %>>
-            <%= owned.bakugan.name %> (<%= owned.bakugan.element %>, <%= owned.bakugan.base_g_power %> G)
+            <%= owned_name(owned, @bakugans) %> (<%= owned.bakugan.element %>, <%= owned.bakugan.base_g_power %> G)
           </label>
         </p>
       <% end %>
@@ -25,14 +25,14 @@
           <p>
             <label>
               <input type="radio" name="add_on" value="piece:<%= owned_piece.id %>">
-              <%= owned_piece.support_piece.name %> (support piece for <%= owned.bakugan.name %>, +<%= owned_piece.support_piece.base_g_power %> G)
+              <%= owned_piece.support_piece.name %> (support piece for <%= owned_name(owned, @bakugans) %>, +<%= owned_piece.support_piece.base_g_power %> G)
             </label>
           </p>
         <% end %>
         <p>
           <label>
             <input type="radio" name="add_on" value="unit:<%= owned.id %>">
-            <%= owned.bakugan.name %> (<%= owned.bakugan.trap? ? "Trap" : "second Bakugan" %>, <%= owned.bakugan.base_g_power %> G)
+            <%= owned_name(owned, @bakugans) %> (<%= owned.bakugan.trap? ? "Trap" : "second Bakugan" %>, <%= owned.bakugan.base_g_power %> G)
           </label>
         </p>
       <% end %>

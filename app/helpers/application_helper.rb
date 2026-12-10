@@ -58,6 +58,16 @@ module ApplicationHelper
                   "gate" => "opening the Gate Card", "bring_in" => "bringing in a support piece",
                   "throw" => "throwing in", "combine" => "combining" }.freeze
 
+  # Tells identical Bakugan apart on the roster page: "Emberclaw, copy 2" when you own
+  # several, and "captured" for ones you won from someone else.
+  def owned_name(owned, all_owned)
+    same = all_owned.select { |other| other.bakugan_id == owned.bakugan_id }
+    name = owned.bakugan.name
+    name += ", copy #{same.index(owned) + 1}" if same.length > 1
+    name += ", captured" if owned.original_owner_id != owned.user_id
+    name
+  end
+
   def category_text(ability)
     ability.categories.map(&:to_s).join(" + ")
   end

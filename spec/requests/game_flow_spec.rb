@@ -166,6 +166,17 @@ RSpec.describe("Playing a game", type: :request) do
     end
   end
 
+  it "tells identical Bakugan apart on the roster page" do
+    user = player("twin", ["Emberclaw", "Emberclaw", "Tidecrest"])
+    sign_in(user)
+    post("/games", { :params => {} })
+    game = Game.order(:id).last
+    get("/games/#{game.id}/picks/new")
+    expect(response.body).to(include("Emberclaw, copy 1"))
+    expect(response.body).to(include("Emberclaw, copy 2"))
+    expect(response.body).not_to(include("Tidecrest, copy"))
+  end
+
   it "rejects a form that has no CSRF token when protection is on" do
     sign_in(make_user("carol"))
     original = ActionController::Base.allow_forgery_protection
