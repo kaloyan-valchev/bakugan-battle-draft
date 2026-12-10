@@ -18,6 +18,10 @@
         <%= "· sets the Gate Card" if @round.setter_id == player.id %>
       </header>
       <p>Life Gauge: <strong><%= player.life_gauge %></strong> / <%= BakuganEngine::STARTING_LIFE %></p>
+      <div class="w-full h-3 bg-gray-200 rounded mb-2" title="Life Gauge">
+        <div class="h-3 rounded <%= player.life_gauge * 4 > BakuganEngine::STARTING_LIFE ? 'bg-green-500' : 'bg-red-500' %>"
+             style="width: <%= [[player.life_gauge * 100 / BakuganEngine::STARTING_LIFE, 0].max, 100].min %>%"></div>
+      </div>
       <p>
         Attacks used: <%= round_player.attacks_used %> / <%= BakuganEngine::MAX_ATTACKS %> ·
         Abilities used: <%= round_player.abilities_used %> / <%= BakuganEngine::MAX_ABILITIES %>
@@ -27,13 +31,13 @@
         <% thrown = unit.role == "main" || battle.ledger.throw_move(seat) %>
         <% next if !thrown && seat != @my_seat %>
         <% pooled = battle.combined_unit_ids(seat)&.include?(unit.id) || unit.combo_group.present? %>
-        <p>
+        <p class="border rounded p-2 my-1 <%= unit.status == 'defeated' ? 'bg-red-50 line-through text-gray-500' : 'bg-gray-50' %>">
           <strong><%= unit.owned_bakugan.bakugan.name %></strong>
           <%= "(Trap)" if unit.owned_bakugan.bakugan.trap? %>
           <%= "[add-on]" if unit.role == "add_on" %>
           · <%= unit.owned_bakugan.bakugan.element %>
           <% if thrown %>
-            · <strong><%= unit.current_g_power %> G</strong>
+            · <strong class="text-lg"><%= unit.current_g_power %> G</strong>
             <%= "· combined" if pooled %>
             <%= "· DEFEATED" if unit.status == "defeated" %>
           <% else %>
@@ -94,7 +98,7 @@
     <p><a href="/games/<%= @game.id %>"><%= @game.status == "finished" ? "See the game result" : "Next round" %></a></p>
   </div>
 <% else %>
-  <p>
+  <p class="rounded p-2 my-2 <%= @my_turn ? 'bg-green-100' : 'bg-gray-100' %>">
     <strong><%= @my_turn ? "Your turn" : "#{@opponent_user.username}'s turn" %></strong>
     · <%= battle.actions_left %> action<%= "s" unless battle.actions_left == 1 %> left this turn
     <% if battle.threatened?(@my_seat) %>
@@ -142,13 +146,17 @@
   <% end %>
   <% my_units = battle.units_in_fight(@my_seat) %>
   <% their_units = battle.units_in_fight(@opp_seat) %>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
   <% @my_cards.each do |row| %>
     <% ability = row.ability %>
     <% engine_card = @engine_cards[ability.id] %>
     <% playable = @my_turn && engine_card && battle.playable?(@my_seat, engine_card) %>
-    <div class="border-t py-2 <%= playable ? "" : "opacity-60" %>">
+    <div class="border rounded p-3 <%= playable ? 'bg-white shadow' : 'bg-gray-50 opacity-60' %>">
       <p>
         <strong><%= ability.name %></strong>
+        <% ability.categories.each do |category| %>
+          <span class="text-xs rounded px-1 text-white <%= { 'attack' => 'bg-red-600', 'defense' => 'bg-blue-600', 'spell' => 'bg-purple-600' }.fetch(category.to_s, 'bg-gray-600') %>"><%= category %></span>
+        <% end %>
         <small>(<%= category_text(ability) %><%= ", counts as #{ability.counts_as}" if ability.counts_as > 1 %>)</small>
         — <%= row.round_unit.owned_bakugan.bakugan.name %><%= " · extra" if row.slot_category == "extra" %>
       </p>
@@ -193,6 +201,7 @@
       <% end %>
     </div>
   <% end %>
+  </div>
 </div>
 
 <%# --- the public log ---------------------------------------------------------- %>
@@ -201,6 +210,7 @@
   <ol>
     <% @moves.each do |move| %>
       <li class="<%= "line-through text-gray-500" if move.voided? %>">
+        <% unless move.setup? %><span class="text-gray-500">#<%= move.number %></span><% end %>
         <%= move.game_player.user.username %>:
         <% case move.action_type %>
         <% when "ability" %>
