@@ -2,7 +2,7 @@
 # per card, never shared, so editing one card never changes another.
 class Effect < ApplicationRecord
   OPERATIONS = %w[add subtract transfer set halve_incoming nullify_ability nullify_gate
-                  time_warp block revive detach].freeze
+                  time_warp block revive detach multiply].freeze
   SIDES = %w[self opponent].freeze
   SCOPES = %w[one all].freeze
   TARGET_KINDS = %w[bakugan trap support_piece any].freeze
@@ -18,6 +18,7 @@ class Effect < ApplicationRecord
   validates(:duration, inclusion: { in: DURATIONS })
   validate(:exactly_one_owner)
   validate(:numeric_operations_have_an_amount)
+  validate(:engine_accepts_the_effect)
 
   belongs_to(:ability, class_name: "Ability", foreign_key: "ability_id", optional: true, inverse_of: :effects)
   belongs_to(:gate_card, class_name: "GateCard", foreign_key: "gate_card_id", optional: true, inverse_of: :effects)
@@ -26,7 +27,8 @@ class Effect < ApplicationRecord
   has_many(:active_effects, class_name: "ActiveEffect", foreign_key: "effect_id")
 
   def to_engine_effect
-    BakuganEngine::Effect.new(op: operation, side: side, amount: amount, formula: formula_key.presence)
+    BakuganEngine::Effect.new(op: operation, side: side, amount: amount, formula: formula_key.presence,
+                              scope: target_scope, params: params)
   end
 
   private
@@ -41,6 +43,16 @@ class Effect < ApplicationRecord
   def exactly_one_owner
     owners = [ability, gate_card, support_piece].compact.length
     errors.add(:base, "an effect needs exactly one owner") unless owners == 1
+  end
+
+  # Block, revive, detach and multiply say what they mean in `params`; the engine knows
+  # which details each one needs, so let it check them when the card is saved.
+  def engine_accepts_the_effect
+    return unless OPERATIONS.include?(operation) && SIDES.include?(side.presence || "self") && SCOPES.include?(target_scope)
+
+    to_engine_effect
+  rescue ArgumentError => error
+    errors.add(:params, error.message)
   end
 
   def numeric_operations_have_an_amount

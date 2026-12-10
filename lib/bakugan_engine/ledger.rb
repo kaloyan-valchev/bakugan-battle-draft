@@ -121,7 +121,19 @@ module BakuganEngine
     # Is the piece in play right now? A Time Warp or nullify can send it away again.
     def piece_active?(seat)
       move = piece_move(seat)
-      !move.nil? && active?(move)
+      !move.nil? && active?(move) && !detached?(seat)
+    end
+
+    # Has an effect that still counts torn the seat's support piece off? (Voiding the
+    # detaching move puts the piece back.)
+    def detached?(seat)
+      @moves.any? { |m| active?(m) && m.detaches.include?(seat) }
+    end
+
+    # Does this move's G-Power still count? A voided move never does, and neither does
+    # the bring-in of a piece that has since been detached.
+    def counts?(move)
+      active?(move) && !(move.type == :bring_in && detached?(move.seat))
     end
 
     # The move that threw the seat's add-on unit in (Time Warp does not undo throws).
@@ -146,7 +158,7 @@ module BakuganEngine
     def power_of(unit)
       total = base_level_of(unit) + gate_bonus_of(unit)
       @moves.each do |m|
-        next unless active?(m)
+        next unless counts?(m)
 
         m.contributions.each { |c| total += c.amount if contribution_unit(c) == unit }
       end
@@ -162,7 +174,7 @@ module BakuganEngine
     def incoming_factor_of(unit)
       factor = unit.incoming_attack_factor
       @moves.each do |m|
-        next unless active?(m)
+        next unless counts?(m)
 
         m.modifiers.each { |mod| factor *= mod.factor if modifier_unit(mod) == unit }
       end

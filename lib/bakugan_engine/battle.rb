@@ -27,7 +27,7 @@ module BakuganEngine
     Threat = Struct.new(:move, :attacker, :target)
 
     attr_reader :ledger, :supports, :current_seat, :actions_left, :result,
-                :attacks_used, :abilities_used, :outcomes
+                :attacks_used, :abilities_used
 
     # units:       { p1: Unit, p2: Unit } the main units
     # hands:       { p1: Hand, p2: Hand }, or plain arrays of cards (wrapped in a
@@ -54,6 +54,7 @@ module BakuganEngine
       @actions_left = actions_left
       @threats = []
       @defeated = []
+      @revived = {}   # unit id => number of the revive move that brought it back
       @combined = {}
       @outcomes = []
       @result = nil
@@ -80,15 +81,26 @@ module BakuganEngine
 
     # Units of a seat that are on the field and not defeated, main first.
     def units_in_fight(seat)
-      @ledger.field_units(seat).reject { |unit| @defeated.include?(unit.id) }
+      @ledger.field_units(seat).reject { |unit| defeated?(unit) }
     end
 
+    # Defeated, unless a revive that still counts has brought it back.
     def defeated?(unit)
-      @defeated.include?(unit.id)
+      @defeated.include?(unit.id) && !revived_now?(unit.id)
     end
 
     def defeated_unit_ids
-      @defeated.dup
+      @defeated.select { |id| !revived_now?(id) }
+    end
+
+    def revived_now?(unit_id)
+      number = @revived[unit_id]
+      !number.nil? && @ledger.active?(@ledger.find(number))
+    end
+
+    # Every defeat of the round that still stands (a unit that was revived is not a loss).
+    def outcomes
+      @outcomes.reject { |o| o.loser_unit.all? { |id| revived_now?(id) } }
     end
 
     # Which units are pooled into one, as a list of unit ids per seat.
@@ -98,16 +110,22 @@ module BakuganEngine
 
     # The cards a seat can reach right now: every unit still in the fight.
     def hand(seat)
-      units_in_fight(seat).flat_map { |unit| @hands[unit.id].cards }
+      units_in_fight(seat).flat_map { |unit| cards_in(unit) }
+    end
+
+    # The cards in a unit's hand. A card put back by a revive that was later voided is gone again.
+    def cards_in(unit)
+      @hands[unit.id].entries.select { |e| e.via.nil? || @ledger.active?(@ledger.find(e.via)) }.map(&:card)
     end
 
     # One unit's cards as plain data, for saving: what is in hand (with its slot),
     # what is still in reserve (in draw order), and what has been played.
     def unit_hand_state(unit)
       hand = @hands[unit.id]
-      { in_hand: hand.entries.map { |e| [e.card.id, e.slot] },
+      live = hand.entries.select { |e| cards_in(unit).include?(e.card) }
+      { in_hand: live.map { |e| [e.card.id, e.slot] },
         reserve: hand.reserve.map(&:id),
-        played: played_ids(unit).dup }
+        played: played_ids(unit) - live.map { |e| e.card.id } }
     end
 
     # The main unit's cards as plain data.
@@ -125,9 +143,10 @@ module BakuganEngine
       pending_against(seat).map(&:target).uniq
     end
 
-    def playable?(seat, card)
+    def playable?(seat, card, blocks: true)
       owner = hand_owner(seat, card)
       return false unless owner
+      return false if blocks && card_blocked?(seat, card)
       return false if support_card?(seat, card) && !@ledger.piece_active?(seat)
       return false if card.attack? && @attacks_used[seat] >= MAX_ATTACKS
       return false if @abilities_used[seat] + card.counts_as > MAX_ABILITIES
@@ -139,6 +158,9 @@ module BakuganEngine
         case effect.op
         when :nullify_ability then !default_nullify_target(seat).nil?
         when :nullify_gate then @ledger.gate_state == :open
+        when :revive then !revive_target(seat, effect).nil?
+        when :detach then @ledger.piece_active?(effect.side == :self ? seat : BakuganEngine.opponent_of(seat))
+        when :multiply then multiplies_something?(seat, effect)
         else true
         end
       end
@@ -169,8 +191,44 @@ module BakuganEngine
       units_in_fight(seat).length >= 2 && !@combined.key?(seat)
     end
 
-    def playable_cards(seat)
-      hand(seat).select { |card| playable?(seat, card) }
+    def playable_cards(seat, blocks: true)
+      hand(seat).select { |card| playable?(seat, card, blocks: blocks) }
+    end
+
+    # --- blocks ---------------------------------------------------------------
+
+    # The blocks that currently bite on `seat`: [{ what:, actions_left:, by: move number }].
+    # actions_left is nil for a block that lasts the whole round.
+    def active_blocks(seat)
+      found = []
+      @ledger.moves.each do |move|
+        next unless @ledger.active?(move)
+
+        move.blocks.each do |block|
+          next unless block.seat == seat
+          next if block.condition && !Conditions.met?(block.condition, self, seat)
+
+          taken = @ledger.moves.count { |m| m.seat == seat && m.number > move.number }
+          left = block.lasts == "round" ? nil : block.lasts - taken
+          next if left && left <= 0
+
+          found << { what: block.what, actions_left: left, by: move.number }
+        end
+      end
+      found
+    end
+
+    # Is the seat stopped from taking this kind of action ("gate", "bring_in", "throw", "combine")?
+    def action_blocked?(seat, kind)
+      active_blocks(seat).any? { |b| b[:what].include?(kind.to_s) }
+    end
+
+    def card_blocked?(seat, card)
+      kinds = ["abilities"]
+      kinds << "attacks" if card.attack?
+      kinds << "defenses" if card.categories.include?(:defense)
+      kinds << "spells" if card.spell?
+      active_blocks(seat).any? { |b| (b[:what] & kinds).any? }
     end
 
     # --- taking actions --------------------------------------------------
@@ -194,6 +252,7 @@ module BakuganEngine
       begin_action(seat)
       raise IllegalMove, "there is no Gate Card" unless @ledger.gate
       raise IllegalMove, "the Gate Card can't be opened now" unless @ledger.gate_state == :closed
+      raise IllegalMove, "opening the Gate Card is blocked" if action_blocked?(seat, :gate)
 
       threats = pending_against(seat)
       move = record(Move.new(number: @ledger.next_number, seat: seat, type: :open_gate))
@@ -207,6 +266,7 @@ module BakuganEngine
       begin_action(seat)
       raise IllegalMove, "there is no support piece to bring in" unless @supports[seat]
       raise IllegalMove, "the support piece was already brought in" unless piece_available?(seat)
+      raise IllegalMove, "bringing in a support piece is blocked" if action_blocked?(seat, :bring_in)
 
       threats = pending_against(seat)
       wearer = @ledger.unit(seat)
@@ -224,6 +284,7 @@ module BakuganEngine
       begin_action(seat)
       raise IllegalMove, "there is no Trap or second Bakugan to throw in" unless @add_ons[seat]
       raise IllegalMove, "it was already thrown in" unless add_on_available?(seat)
+      raise IllegalMove, "throwing in is blocked" if action_blocked?(seat, :throw)
 
       threats = pending_against(seat)
       record(Move.new(number: @ledger.next_number, seat: seat, type: :throw, unit_id: @add_ons[seat].unit.id))
@@ -237,6 +298,7 @@ module BakuganEngine
     def combine(seat)
       begin_action(seat)
       raise IllegalMove, "there are not two units to combine" unless can_combine?(seat)
+      raise IllegalMove, "combining is blocked" if action_blocked?(seat, :combine)
 
       threats = pending_against(seat)
       ids = units_in_fight(seat).map(&:id)
@@ -253,6 +315,7 @@ module BakuganEngine
     def play_ability(seat, card, target_move: nil, warp_to: nil, target_unit: nil, for_unit: nil)
       begin_action(seat)
       card = find_in_hand(seat, card)
+      raise IllegalMove, "#{card.name} is blocked" if card_blocked?(seat, card) && playable?(seat, card, blocks: false)
       raise IllegalMove, "#{card.name} can't be played right now" unless playable?(seat, card)
 
       owner = hand_owner(seat, card)
@@ -274,6 +337,7 @@ module BakuganEngine
                              unit_id: owner.id, target_unit_id: context.target_unit.id,
                              for_unit_id: context.self_unit.id))
       EffectResolver.apply(move, card, seat, @ledger, context)
+      apply_revives(seat, card, move)
       after_effect_action(seat, move, threats, owner: owner, context: context)
     end
 
@@ -281,10 +345,10 @@ module BakuganEngine
 
     def options(seat)
       list = [{ kind: :skip }]
-      list << { kind: :open_gate } if @ledger.gate && @ledger.gate_state == :closed
-      list << { kind: :bring_in } if piece_available?(seat)
-      list << { kind: :throw } if add_on_available?(seat)
-      list << { kind: :combine } if can_combine?(seat)
+      list << { kind: :open_gate } if @ledger.gate && @ledger.gate_state == :closed && !action_blocked?(seat, :gate)
+      list << { kind: :bring_in } if piece_available?(seat) && !action_blocked?(seat, :bring_in)
+      list << { kind: :throw } if add_on_available?(seat) && !action_blocked?(seat, :throw)
+      list << { kind: :combine } if can_combine?(seat) && !action_blocked?(seat, :combine)
 
       playable_cards(seat).each do |card|
         owner = hand_owner(seat, card)
@@ -396,7 +460,7 @@ module BakuganEngine
     # The unit of this seat whose hand holds the card (a defeated unit's cards are gone).
     def hand_owner(seat, card_or_id)
       id = card_or_id.respond_to?(:id) ? card_or_id.id : card_or_id
-      units_in_fight(seat).find { |unit| @hands[unit.id].cards.any? { |c| c.id == id } }
+      units_in_fight(seat).find { |unit| cards_in(unit).any? { |c| c.id == id } }
     end
 
     def find_in_hand(seat, card_or_id)
@@ -404,7 +468,7 @@ module BakuganEngine
       raise(IllegalMove, "that card is not in #{seat}'s hand") unless owner
 
       id = card_or_id.respond_to?(:id) ? card_or_id.id : card_or_id
-      @hands[owner.id].cards.find { |c| c.id == id }
+      cards_in(owner).find { |c| c.id == id }
     end
 
     # Using a card spends it, whatever happens to its effects later. Counters
@@ -499,6 +563,60 @@ module BakuganEngine
 
     NUMERIC = [:add, :subtract, :transfer, :set].freeze
 
+    # --- revive, multiply ----------------------------------------------------
+
+    # What a revive would bring back: [owner unit, card] for a card, the unit for a unit.
+    def revive_target(seat, effect, before: nil)
+      case effect.param(:what)
+      when "unit"
+        id = @defeated.reverse.find { |uid| @ledger.unit_by_id(uid)&.seat == seat && !revived_now?(uid) }
+        id && @ledger.unit_by_id(id)
+      when "card"
+        category = effect.param(:category)&.to_sym
+        @ledger.moves.reverse_each do |m|
+          next unless m.type == :ability && m.seat == seat
+          next if before && m.number >= before
+
+          card = m.card
+          next if card.effects.any? { |e| e.op == :revive }
+          next if category && !card.categories.include?(category)
+
+          owner = units_in_fight(seat).find { |u| u.id == m.unit_id }
+          next unless owner
+          next if cards_in(owner).any? { |c| c.id == card.id }
+
+          return [owner, card]
+        end
+        nil
+      end
+    end
+
+    def multiplies_something?(seat, effect)
+      return true if effect.param(:of) == "power"
+
+      owner = effect.param(:of) == "own_last" ? seat : BakuganEngine.opponent_of(seat)
+      @ledger.moves.any? { |m| m.type == :ability && m.seat == owner && @ledger.active?(m) && m.contributions.any? }
+    end
+
+    # Revive effects need the hands and the defeat list, so they are applied here.
+    def apply_revives(seat, card, move)
+      card.effects.select { |e| e.op == :revive }.each do |effect|
+        found = revive_target(seat, effect, before: move.number)
+        next unless found
+
+        if effect.param(:what) == "card"
+          owner, revived = found
+          @hands[owner.id].add_revived(revived, move.number)
+        else
+          unit = found
+          @revived[unit.id] = move.number
+          target = effect.amount || (@ledger.base_level_of(unit) + @ledger.gate_bonus_of(unit))
+          delta = target - @ledger.power_of(unit)
+          move.contributions << Move::Contribution.new(seat, delta, unit.id) unless delta.zero?
+        end
+      end
+    end
+
     # --- threats ---------------------------------------------------------
 
     def pending_against(seat)
@@ -576,9 +694,14 @@ module BakuganEngine
     end
 
     def defeat(units, margin, reason)
+      # A unit that was revived and is beaten again loses once more, not twice: the old record goes.
+      again = units.map(&:id) & @revived.keys
+      @outcomes.reject! { |o| (o.loser_unit & again).any? }
+      again.each { |id| @revived.delete(id) }
+
       @outcomes << Outcome.new(loser: units.first.seat, margin: margin,
                                loser_unit: units.map(&:id), reason: reason)
-      units.each { |unit| @defeated << unit.id }
+      units.each { |unit| @defeated << unit.id unless @defeated.include?(unit.id) }
       @combined.delete(units.first.seat) if units.any? { |u| @combined[u.seat]&.include?(u.id) }
       @threats.reject! { |t| defeated?(t.attacker) || defeated?(t.target) }
     end
@@ -588,7 +711,7 @@ module BakuganEngine
       # too, so while any is left the battle can go on.
       gate_openable = @ledger.gate && @ledger.gate_state == :closed
       more_to_do = SEATS.any? { |s| piece_available?(s) || add_on_available?(s) }
-      if !gate_openable && !more_to_do && SEATS.none? { |s| playable_cards(s).any? }
+      if !gate_openable && !more_to_do && SEATS.none? { |s| playable_cards(s, blocks: false).any? }
         return finish_by_pairing(:caps_exhausted)
       end
 
@@ -628,7 +751,7 @@ module BakuganEngine
     # lost less wins, and the margin is the difference. (A 1v1 round has at most
     # one defeat, so this is simply that margin.)
     def finish_round(reason)
-      lost = SEATS.to_h { |seat| [seat, @outcomes.select { |o| o.loser == seat }.sum(&:margin)] }
+      lost = SEATS.to_h { |seat| [seat, outcomes.select { |o| o.loser == seat }.sum(&:margin)] }
       difference = lost[:p1] - lost[:p2]
       @result =
         if difference.zero?

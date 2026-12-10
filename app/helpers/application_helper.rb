@@ -17,9 +17,46 @@ module ApplicationHelper
     when "nullify_ability" then "nullifies the opponent's last ability"
     when "nullify_gate" then "nullifies the Gate Card"
     when "time_warp" then "rewinds to a chosen point"
+    when "block" then block_text(effect)
+    when "revive" then revive_text(effect)
+    when "detach" then "detaches #{effect.side == 'self' ? 'your' : "the opponent's"} support piece"
+    when "multiply" then multiply_text(effect)
     else effect.operation.humanize.downcase
     end
   end
+
+  def block_text(effect)
+    params = effect.params || {}
+    what = Array(params["what"]).map { |w| BLOCK_WORDS.fetch(w, w) }.to_sentence
+    lasts = params["lasts"] || 1
+    span = lasts == "round" ? "for the rest of the round" : "for #{pluralize(lasts, 'action')}"
+    condition = params["condition"] ? " while they are #{params['condition'].humanize.downcase}" : ""
+    "#{effect.side == 'self' ? 'you' : 'the opponent'} can't use #{what} #{span}#{condition}"
+  end
+
+  def revive_text(effect)
+    params = effect.params || {}
+    if params["what"] == "unit"
+      "brings back your last defeated unit#{effect.amount ? " at #{effect.amount} G" : ''}"
+    else
+      "puts your last used #{params['category'] || 'card'} back in your hand"
+    end
+  end
+
+  def multiply_text(effect)
+    params = effect.params || {}
+    factor = params["factor"] || 2
+    case params["of"]
+    when "own_last" then "multiplies your last ability by #{factor}"
+    when "opponent_last"
+      params["reflect"] ? "reflects the opponent's last ability back at #{factor}x" : "multiplies the opponent's last ability by #{factor}"
+    else "multiplies #{effect.side == 'opponent' ? "the opponent's" : 'your'} G-Power by #{factor}"
+    end
+  end
+
+  BLOCK_WORDS = { "abilities" => "abilities", "attacks" => "attacks", "defenses" => "defenses", "spells" => "spells",
+                  "gate" => "opening the Gate Card", "bring_in" => "bringing in a support piece",
+                  "throw" => "throwing in", "combine" => "combining" }.freeze
 
   def category_text(ability)
     ability.categories.map(&:to_s).join(" + ")

@@ -54,6 +54,26 @@ add_abilities(tidecrest, [
   ["Drown the Gate",  [:spell],            :spell,   [[:nullify_gate, {}]]]
 ])
 
+# A Bakugan built around the open-ended effects. Block, revive, detach and multiply say
+# exactly what they do in their params (see BakuganEngine::Effect).
+stormwing = Bakugan.find_or_create_by!({ :name => "Stormwing" }) do |b|
+  b.element = "ventus"
+  b.base_g_power = 760
+  b.description = "A hawk that locks the sky around its prey."
+end
+
+add_abilities(stormwing, [
+  ["Gale Cut",       [:attack],           :attack,  [[:subtract, { :amount => 110 }]]],
+  ["Talon Strike",   [:attack],           :attack,  [[:transfer, { :amount => 140 }]]],
+  ["Wind Wall",      [:defense],          :defense, [[:add, { :amount => 180 }]]],
+  ["Wall Burst",     [:defense],          :defense, [[:multiply, { :params => { "of" => "opponent_last", "factor" => 2, "reflect" => true } }]]],
+  ["Gale Lock",      [:spell],            :spell,   [[:block, { :params => { "what" => "attacks", "lasts" => 2 } }]]],
+  ["Still Air",      [:spell],            :spell,   [[:block, { :params => { "what" => ["gate", "bring_in", "throw"], "lasts" => "round" } }]]],
+  ["Second Wind",    [:spell],            :spell,   [[:revive, { :params => { "what" => "card" } }]]],
+  ["Rip Away",       [:spell],            :spell,   [[:detach, {}]]],
+  ["Echo Burst",     [:spell],            :spell,   [[:multiply, { :params => { "of" => "own_last", "factor" => 2 } }]]]
+])
+
 GateCard.find_or_create_by!({ :name => "Fire Field" }) { |g| g.element = "pyrus"; g.bonus_g_power = 100 }
 GateCard.find_or_create_by!({ :name => "Tide Field" }) { |g| g.element = "aquos"; g.bonus_g_power = 100 }
 

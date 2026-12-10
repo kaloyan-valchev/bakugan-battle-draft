@@ -6,8 +6,13 @@ module BakuganEngine
     Contribution = Struct.new(:seat, :amount, :unit_id)   # a change to one unit's G-Power
     Modifier = Struct.new(:seat, :factor, :unit_id)       # e.g. "halve incoming attacks"
 
+    # A block laid by this move: `seat` may not do the things in `what`, for `lasts` of
+    # its own actions after this move (or "round"), while `condition` holds (if given).
+    Block = Struct.new(:seat, :what, :lasts, :condition)
+
     attr_reader :number, :seat, :type, :card, :voids, :warp_to, :target_move,
-                :contributions, :modifiers, :unit_id, :target_unit_id, :for_unit_id
+                :contributions, :modifiers, :unit_id, :target_unit_id, :for_unit_id,
+                :blocks, :detaches
     attr_accessor :voided_by
 
     # type: :ability, :skip, :open_gate, :bring_in (a support piece), :throw (a Trap or
@@ -31,6 +36,8 @@ module BakuganEngine
       @for_unit_id = for_unit_id
       @contributions = []
       @modifiers = []
+      @blocks = []
+      @detaches = []   # seats whose support piece this move detached
       @voided_by = nil
     end
 

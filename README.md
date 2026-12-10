@@ -18,9 +18,9 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 
 ## What has been tested
 
-- **The rules engine** (`lib/bakugan_engine/`): 114 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
+- **The rules engine** (`lib/bakugan_engine/`): 139 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
 - **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. It has since been run under Rails 8.1 on Ruby 3.3.6 (migrations, seeds, the demo, and the RSpec specs in `spec/models` and `spec/services`). **It has not been run under Ruby 4.0.5**, so the first run in the Codespace is the real test.
-- **The web layer** (`spec/requests/game_flow_spec.rb`): 11 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 29 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
+- **The web layer** (`spec/requests/game_flow_spec.rb`): 11 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 33 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
 
 ## What the engine does
 
@@ -64,6 +64,19 @@ You didn't state these outright, so I made a choice. Each one is a small change 
 8. **Halving** applies to numeric harm from cards with the attack role, rounded up to the nearest 10. For a transfer, both sides are halved.
 9. **Counters.** A double ability adds 2 to the ability count. A hybrid with an attack role adds 1 to the attack count.
 
+## Block, revive, detach and multiply (spelled out on each card)
+
+These four effects can mean many things, so each card says exactly what it does in the effect's `params` (a JSON column on `effects`). The engine checks the details when a card is saved, and a card with missing or unknown details is rejected.
+
+| Effect | Params | What it does |
+| --- | --- | --- |
+| `block` | `what`: any of `abilities`, `attacks`, `defenses`, `spells`, `gate`, `bring_in`, `throw`, `combine`. `lasts`: a number of the blocked player's actions (default 1) or `"round"`. `condition`: optional (`ahead`, `behind`, ...), judged from the blocked player's side. | The blocked player can't take those actions. Skipping is always allowed. Nullifying the card that laid the block lifts it. |
+| `revive` | `what`: `"card"` or `"unit"`. For a card: optional `category`. For a unit: optional `amount` (otherwise base G-Power). | Puts your last used card back in hand (it still counts against the caps), or brings back your last defeated unit and cancels that loss. A nullified revive is undone. |
+| `detach` | none | The opponent's support piece loses its G-Power and its cards for the round. A nullified detach puts the piece back. |
+| `multiply` | `of`: `"own_last"`, `"opponent_last"` or `"power"`. `factor` (default 2). `reflect: true` (only with `opponent_last`). | Multiplies that ability's G-Power changes (or a unit's G-Power). With `reflect`, the opponent's last ability is undone and lands on its own unit instead, times the factor (Wall Burst). |
+
+Stormwing in the seeds uses all four.
+
 ## Rules for several units (decided with you)
 
 - A card's *owner* is the unit whose hand holds it. An attack is judged between the owner's power and the power of the unit it is aimed at (`target_unit`, default: the opponent's main unit). An effect with scope `all` hits every unit on that side.
@@ -82,7 +95,6 @@ You didn't state these outright, so I made a choice. Each one is a small change 
 
 ## Not built yet
 
-- **Effect operations** `block`, `revive`, and `detach` exist in the database but the engine rejects them, so don't use them in card data yet.
 - **`active_effects.link_id`** (pairing the two halves of a transfer) is never filled in.
 - **Polish for the battle screen** (it works but is plain), and more card data beyond the starter seeds.
 - The computer player looks only one move ahead.

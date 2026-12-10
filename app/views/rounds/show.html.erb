@@ -95,6 +95,14 @@
       · <span class="text-red-600">You must answer an attack on <%= battle.threatened_units(@my_seat).map(&:name).to_sentence %>.</span>
     <% end %>
   </p>
+  <% { @my_seat => "You are", BakuganEngine.opponent_of(@my_seat) => "#{@opponent_user.username} is" }.each do |seat, who| %>
+    <% battle.active_blocks(seat).each do |block| %>
+      <p class="text-orange-600">
+        <%= who %> blocked from <%= block[:what].map { |w| ApplicationHelper::BLOCK_WORDS.fetch(w, w) }.to_sentence %>
+        <%= block[:actions_left] ? "for #{pluralize(block[:actions_left], 'more action')}" : "for the rest of the round" %>.
+      </p>
+    <% end %>
+  <% end %>
 <% end %>
 
 <%# --- your actions (only on your turn) ------------------------------------- %>
@@ -104,16 +112,16 @@
     <% base = "/rounds/#{@round.id}/moves" %>
     <div class="flex flex-wrap gap-2">
       <%= button_to("Skip", base, { :params => { :kind => "skip" } }) %>
-      <% if battle.ledger.gate && battle.ledger.gate_state == :closed %>
+      <% if battle.ledger.gate && battle.ledger.gate_state == :closed && !battle.action_blocked?(@my_seat, :gate) %>
         <%= button_to("Open the Gate Card", base, { :params => { :kind => "open_gate" } }) %>
       <% end %>
-      <% if battle.piece_available?(@my_seat) %>
+      <% if battle.piece_available?(@my_seat) && !battle.action_blocked?(@my_seat, :bring_in) %>
         <%= button_to("Bring in #{@session.unit_for(@my_seat).owned_support_piece.support_piece.name}", base, { :params => { :kind => "bring_in" } }) %>
       <% end %>
-      <% if battle.add_on_available?(@my_seat) %>
+      <% if battle.add_on_available?(@my_seat) && !battle.action_blocked?(@my_seat, :throw) %>
         <%= button_to("Throw in your add-on", base, { :params => { :kind => "throw" } }) %>
       <% end %>
-      <% if battle.can_combine?(@my_seat) %>
+      <% if battle.can_combine?(@my_seat) && !battle.action_blocked?(@my_seat, :combine) %>
         <%= button_to("Combine your units", base, { :params => { :kind => "combine" } }) %>
       <% end %>
     </div>

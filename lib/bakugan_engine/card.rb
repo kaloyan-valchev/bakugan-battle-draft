@@ -42,7 +42,7 @@ module BakuganEngine
     def to_h
       { id: id, name: name, categories: categories, primary: primary, counts_as: counts_as,
         fusion_of: fusion_of, condition_key: condition_key, unlock_gate_ids: unlock_gate_ids,
-        effects: effects.map { |e| { op: e.op, side: e.side, amount: e.amount, formula: e.formula, scope: e.scope } } }
+        effects: effects.map(&:to_h) }
     end
 
     def self.from_h(data)

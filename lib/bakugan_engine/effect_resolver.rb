@@ -45,10 +45,65 @@ module BakuganEngine
           units_for(effect, context).each do |unit|
             move.modifiers << Move::Modifier.new(unit.seat, 0.5, unit.id)
           end
+        when :block
+          blocked = effect.side == :self ? seat : opponent
+          move.blocks << Move::Block.new(blocked, effect.block_targets, effect.param(:lasts, 1),
+                                         effect.param(:condition)&.to_sym)
+        when :detach
+          target = effect.side == :self ? seat : opponent
+          move.detaches << target if ledger.piece_active?(target)
+        when :multiply
+          multiply(move, effect, seat, ledger, context)
         end
-        # :nullify_ability, :nullify_gate and :time_warp are handled by the
-        # ledger when the move is appended (they void earlier moves).
+        # :nullify_ability, :nullify_gate and :time_warp are handled by the ledger when
+        # the move is appended (they void earlier moves). :revive needs the hands, so
+        # the battle handles it after this.
       end
+    end
+
+    # Multiplying: either an earlier ability's G-Power changes (its own or the opponent's),
+    # or a unit's current G-Power. The extra amounts are recorded on this move, so voiding
+    # this move takes the multiplication away again.
+    def self.multiply(move, effect, seat, ledger, context)
+      factor = effect.param(:factor, 2)
+
+      if effect.param(:of) == "power"
+        units_for(effect, context).each do |unit|
+          delta = round_to_ten(ledger.power_of(unit) * (factor - 1))
+          move.contributions << contribution(unit, delta) unless delta.zero?
+        end
+        return
+      end
+
+      owner = effect.param(:of) == "own_last" ? seat : BakuganEngine.opponent_of(seat)
+      earlier = ledger.moves.reverse.find do |m|
+        m.number < move.number && m.type == :ability && m.seat == owner && ledger.active?(m) && m.contributions.any?
+      end
+      return unless earlier
+
+      if effect.param(:reflect, false)
+        # Turned round: each change is undone where it landed, and lands `factor` times
+        # over on the other side instead (a hit on me hits the attacker's unit).
+        attacker_unit = ledger.unit_by_id(earlier.unit_id) || ledger.unit(earlier.seat)
+        earlier.contributions.each do |c|
+          move.contributions << Move::Contribution.new(c.seat, -c.amount, c.unit_id)
+          mirrored = round_to_ten(factor * c.amount)
+          landing = c.seat == earlier.seat ? context.self_unit : attacker_unit
+          move.contributions << contribution(landing, mirrored) unless mirrored.zero?
+        end
+        return
+      end
+
+      earlier.contributions.each do |c|
+        extra = round_to_ten((factor - 1) * c.amount)
+        next if extra.zero?
+
+        move.contributions << Move::Contribution.new(c.seat, extra, c.unit_id)
+      end
+    end
+
+    def self.round_to_ten(number)
+      (number / 10.0).round * 10
     end
 
     # A 1v1 round (or a play with no choices): main unit against main unit.

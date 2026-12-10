@@ -4,7 +4,8 @@ module BakuganEngine
   # :extra for fusion abilities, which ride along with their base card and
   # don't use up a slot.
   class Hand
-    Entry = Struct.new(:card, :slot)
+    # via: the number of the revive move that put this card back (nil for a normal card)
+    Entry = Struct.new(:card, :slot, :via)
 
     attr_reader :entries, :reserve
 
@@ -21,6 +22,12 @@ module BakuganEngine
     # Cards that arrive mid-battle (a support piece's abilities). They don't use a slot.
     def add_extras(cards)
       cards.each { |card| @entries << Entry.new(card, :extra) }
+    end
+
+    # A used card put back in hand by a revive. Any stale copy of it is dropped first.
+    def add_revived(card, via)
+      @entries.reject! { |e| e.card.id == card.id && e.via }
+      @entries << Entry.new(card, :extra, via)
     end
 
     def size
