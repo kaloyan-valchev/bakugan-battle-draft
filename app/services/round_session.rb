@@ -55,6 +55,7 @@ class RoundSession
     end
 
     session = load(round)
+    session.log_setup_moves!
     session.sync!
     session
   end
@@ -173,6 +174,22 @@ class RoundSession
   # --- saving -----------------------------------------------------------
 
   # Refresh every cached column from the engine. Safe to call any time.
+  # Records the set-up (the Gate Card being set, then each player's first Bakugan being
+  # thrown in) as moves numbered ..., -1, 0 so the log reads from the very start. The
+  # moves are only a record: the battle is rebuilt from the saved battle moves.
+  def log_setup_moves!
+    return if round.moves.exists?({ :action_type => Move::SETUP_TYPES })
+
+    entries = [[round.setter, "set_gate", nil]]
+    BakuganEngine::SEATS.each { |seat| entries << [game_player_for(seat), "throw_main", unit_for(seat)] }
+
+    first_number = 1 - entries.length
+    entries.each_with_index do |(player, type, unit), index|
+      Move.create!({ :round => round, :game_player => player, :number => first_number + index,
+                     :action_type => type, :round_unit => unit })
+    end
+  end
+
   def sync!
     sync_voided_moves!
     sync_units!
@@ -221,7 +238,7 @@ class RoundSession
 
   # The saved moves, as the plain data the engine can replay.
   def saved_entries
-    moves = round.moves.order(:number).includes(:game_player, :target_move)
+    moves = round.moves.battle_moves.order(:number).includes(:game_player, :target_move)
     moves.map do |move|
       { :seat => seat_of(move.game_player), :kind => move.action_type.to_sym, :card_id => move.ability_id,
         :target_move => move.target_move&.number, :warp_to => move.warp_to,
@@ -251,7 +268,7 @@ class RoundSession
   # A move is "voided" when a nullify or Time Warp has cancelled it. That can
   # change back and forth (a nullifier can itself be nullified), so recheck all.
   def sync_voided_moves!
-    moves = round.moves.reload.to_a
+    moves = round.moves.battle_moves.reload.to_a
     ids = moves.to_h { |m| [m.number, m.id] }
     moves.each do |move|
       voider = battle.moves[move.number - 1].voided_by

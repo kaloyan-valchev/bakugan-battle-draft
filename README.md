@@ -20,7 +20,7 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 
 - **The rules engine** (`lib/bakugan_engine/`): 114 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
 - **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. It has since been run under Rails 8.1 on Ruby 3.3.6 (migrations, seeds, the demo, and the RSpec specs in `spec/models` and `spec/services`). **It has not been run under Ruby 4.0.5**, so the first run in the Codespace is the real test.
-- **The web layer** (`spec/requests/game_flow_spec.rb`): 11 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 28 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
+- **The web layer** (`spec/requests/game_flow_spec.rb`): 11 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 29 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
 
 ## What the engine does
 
@@ -40,6 +40,9 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 The Rails models connect to it with `ability.to_engine_card`, `effect.to_engine_effect`, `round_unit.to_engine_unit(seat)`, and `gate_card.to_engine_gate`.
 
 ## How a round is saved
+
+Set-up (the Gate Card being set, each Bakugan thrown in) is logged as moves numbered 0 and below, so battle moves still count from 1 and the replay is untouched. The log never shows which Gate Card was set until it is opened.
+
 
 A round is stored as its **inputs**: the seed (game seed + round number) and the list of moves. To act, `RoundSession` rebuilds the engine battle by replaying the saved moves, applies the new move, then saves it and refreshes the cached columns (G-Power, counters, hands, which moves are voided, Life Gauges, captures). Nothing derived is ever the source of truth, so a bug in a cache can't corrupt a game: `RoundSession#sync!` rebuilds all of it.
 
@@ -79,7 +82,6 @@ You didn't state these outright, so I made a choice. Each one is a small change 
 
 ## Not built yet
 
-- **Set-up moves in the log.** Setting the Gate Card and throwing in Bakugan happen before the battle and aren't logged as moves yet; the log starts with the battle itself.
 - **Effect operations** `block`, `revive`, and `detach` exist in the database but the engine rejects them, so don't use them in card data yet.
 - **`active_effects.link_id`** (pairing the two halves of a transfer) is never filled in.
 - **Polish for the battle screen** (it works but is plain), and more card data beyond the starter seeds.

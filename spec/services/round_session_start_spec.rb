@@ -23,6 +23,18 @@ RSpec.describe(RoundSession, ".start!") do
     expect(start(setter: setter).round.setter).to(eq(setter))
   end
 
+  it "logs the Gate Card being set and both Bakugan being thrown in, before move 1" do
+    session = start
+    setup = session.round.moves.order(:number)
+    expect(setup.map(&:action_type)).to(eq(%w[set_gate throw_main throw_main]))
+    expect(setup.first.game_player).to(eq(session.round.setter))
+    expect(setup.map(&:number)).to(eq([-2, -1, 0]))
+
+    session.act!(session.game_player_for(session.battle.current_seat), kind: "skip")
+    expect(session.round.moves.where({ :action_type => "skip" }).first.number).to(eq(1))
+    expect(RoundSession.load(session.round).battle.moves.length).to(eq(1))
+  end
+
   it "refuses the player who is not due to set the Gate Card" do
     other = game.game_players.where.not({ :id => game.next_setter.id }).first
     expect { start(setter: other) }.to(raise_error(RoundSession::CannotStart, /other player's turn/))

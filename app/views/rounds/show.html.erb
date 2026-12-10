@@ -166,7 +166,7 @@
             <label>Rewind to
               <select name="warp_to">
                 <option value="0">the very start</option>
-                <% @moves.each do |move| %>
+                <% @moves.reject(&:setup?).each do |move| %>
                   <option value="<%= move.number %>">just after move #<%= move.number %></option>
                 <% end %>
               </select>
@@ -191,6 +191,10 @@
         <% case move.action_type %>
         <% when "ability" %>
           <strong><%= move.ability.name %></strong> (<%= move.round_unit.owned_bakugan.bakugan.name %>)
+        <% when "set_gate" %>
+          set a Gate Card face down
+        <% when "throw_main" %>
+          threw in <%= move.round_unit.owned_bakugan.bakugan.name %>
         <% when "open_gate" %>
           opened the Gate Card
         <% when "bring_in" %>
