@@ -59,16 +59,60 @@ describe Battle do
       _(b.result.reason).must_equal :failed_response
     end
 
-    it "treats equal power after an attack as a threat, so a failed answer is a tie" do
+    it "does not treat equal power after an attack as a threat" do
       atk = attack(1, 50)
       b = battle(p1: 650, p2: 600, p1_hand: [spare], p2_hand: [atk])
       b.play_ability(:p2, atk)
       _(b.power(:p1)).must_equal b.power(:p2)
-      _(b.threatened?(:p1)).must_equal true
+      _(b.threatened?(:p1)).must_equal false
 
       b.skip(:p1)
-      _(b.result.outcome).must_equal :tie
-      _(b.result.margin).must_equal 0
+      _(b.finished?).must_equal false
+    end
+
+    it "counts a defense that only levels the score as a successful defense, and the battle goes on" do
+      atk = attack(1, 100)
+      level = card(2, [:defense], [fx(:add, amount: 150)])
+      b = battle(p1: 600, p2: 650, p1_hand: [level, spare(3)], p2_hand: [atk, spare(4)])
+      b.play_ability(:p2, atk)   # P1 is at 500 against 650
+      _(b.threatened?(:p1)).must_equal true
+
+      b.play_ability(:p1, level) # 500 + 150 = 650, exactly level
+      _(b.power(:p1)).must_equal b.power(:p2)
+      _(b.threatened?(:p1)).must_equal false
+      _(b.finished?).must_equal false
+    end
+
+    it "brings the threat back when the defense that answered it is nullified" do
+      atk = attack(1, 200)
+      dfn = defense(2, 300)
+      nul = card(3, [:defense], [fx(:nullify_ability)])
+      b = battle(p1: 600, p2: 700, p1_hand: [dfn, spare(5)], p2_hand: [atk, nul, spare(9)])
+      b.play_ability(:p2, atk)
+      b.play_ability(:p1, dfn)
+      _(b.threatened?(:p1)).must_equal false
+      b.play_ability(:p1, spare(5))
+
+      defense_move = b.ledger.moves.find { |m| m.card&.id == 2 }
+      b.play_ability(:p2, nul, target_move: defense_move.number)
+      _(b.power(:p1)).must_equal 400
+      _(b.threatened?(:p1)).must_equal true
+
+      b.skip(:p2)
+      b.skip(:p1)
+      _(b.result.winner).must_equal :p2
+      _(b.result.reason).must_equal :failed_response
+    end
+
+    it "aims a nullify at the attack that threatens you when no target is chosen" do
+      nul = card(3, [:defense], [fx(:nullify_ability)])
+      atk2 = attack(11, 200)
+      b = battle(p1: 600, p2: 700, p1_hand: [nul, spare(5)], p2_hand: [atk2, spare(9)])
+      b.play_ability(:p2, atk2)
+      _(b.default_nullify_target(:p1).card.id).must_equal 11
+      b.play_ability(:p1, nul)
+      _(b.power(:p1)).must_equal 600
+      _(b.threatened?(:p1)).must_equal false
     end
 
     it "accepts a defense that lifts the defender above the attacker, then allows a counter-attack" do

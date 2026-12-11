@@ -18,7 +18,7 @@ ruby engine_tests/run_all.rb               # the rules-engine tests (plain Ruby,
 
 ## What has been tested
 
-- **The rules engine** (`lib/bakugan_engine/`): 161 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
+- **The rules engine** (`lib/bakugan_engine/`): 164 tests pass, including 100+ randomized computer-vs-computer battles and replaying battles from a seed.
 - **The database layer** (migrations, models, `RoundSession`, seeds, the demo): run against a real Postgres 16, with 150 random rounds covering every way a battle can end, Time Warp, captures, and reloading each round from its saved moves. That check used ActiveRecord 6.1 with Devise stubbed out, because Rails 8.1 could not be installed where the code was written. It has since been run under Rails 8.1 on Ruby 3.3.6 (migrations, seeds, the demo, and the RSpec specs in `spec/models` and `spec/services`). **It has not been run under Ruby 4.0.5**, so the first run in the Codespace is the real test.
 - **The web layer** (`spec/requests/game_flow_spec.rb`): 17 request specs cover sign-in redirects, starting a game against the computer or a person, the roster pick flow, a round page that shows only your own hand (no opponent hand, no seed), the face-down Gate Card, playing a move with the computer answering, illegal moves, outsiders being refused, and CSRF rejection. 52 RSpec examples pass in total. The pages were never looked at in a real browser, so check the layout yourself.
 
@@ -54,12 +54,12 @@ Seats: inside a round, the player who set the Gate Card is engine seat `:p1` and
 
 You didn't state these outright, so I made a choice. Each one is a small change in `battle.rb` if you disagree.
 
-1. **What counts as a threat.** An attack-role move that leaves the attacker *not behind* (equal or ahead). The threatened player must answer it immediately. At equal power, a failed answer has a margin of 0, so it comes out as a tie.
+1. **What counts as a threat.** An attack-role move that leaves the attacker strictly *ahead*. The threatened player must answer it immediately, by getting level or ahead, or by nullifying the attack. A defense that only levels the score is a successful defense and the battle continues. If the defense that answered a threat is later nullified, the threat is back.
 2. **How a bad answer loses.** A skip or a counter-attack while threatened loses at once, with the margin measured before the move. A defense that falls short loses with the margin measured after its effects.
 3. **Skip-skip** means two consecutive skips by *different* players. One player skipping both of their actions does not end the battle.
 4. **Caps exhausted** means neither player can legally play any card. If only one side is out of cards, the battle keeps going.
 5. **Opening the Gate Card** can be done by either player, once. Under threat it counts as a defense if it lifts the player above the attacker.
-6. **Nullify** targets the opponent's latest active ability by default. A specific earlier one can be passed in.
+6. **Nullify** aims at the attack threatening you by default (otherwise the opponent's latest active ability). The battle screen lets you pick any of the opponent's active abilities.
 7. **Time Warp** voids abilities and Gate openings after the chosen move. Throws, combines, and skips are untouched. Point 0 rewinds everything. Counters never go back down.
 8. **Halving** applies to numeric harm from cards with the attack role, rounded up to the nearest 10. For a transfer, both sides are halved.
 9. **Counters.** A double ability adds 2 to the ability count. A hybrid with an attack role adds 1 to the attack count.

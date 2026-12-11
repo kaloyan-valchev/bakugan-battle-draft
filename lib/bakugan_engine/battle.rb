@@ -4,12 +4,12 @@ module BakuganEngine
   #
   # Turns: each player gets 2 actions per turn (skipping counts as one).
   # Rules that decide a battle:
-  #  - An attack that leaves the attacking unit NOT behind its target is a threat
-  #    to that target. The threatened player must answer it with a move that
-  #    nullifies the attack or leaves the target strictly ahead. Anything else (a
+  #  - An attack that leaves the attacking unit strictly AHEAD of its target is a
+  #    threat to that target. The threatened player must answer it with a move that
+  #    nullifies the attack or brings the target level with (or above) the attacker. Anything else (a
   #    skip, a counter-attack, a defense that falls short) defeats the threatened
   #    unit on the spot. With several threats, each answer deals with one.
-  #  - An attack that leaves the attacker behind is harmless; no answer is needed.
+  #  - An attack that leaves the attacker level or behind is harmless; no answer is needed.
   #  - A defeated unit leaves the round with its cards. Its margin is charged to its
   #    owner's Life Gauge. The round ends when a side has no unit left.
   #  - Combined units fight as one pooled total, and are defeated together.
@@ -31,7 +31,9 @@ module BakuganEngine
     Outcome = Struct.new(:loser, :margin, :loser_unit, :reason, keyword_init: true)
 
     # An attack that is waiting for an answer: attacker unit against target unit.
-    Threat = Struct.new(:move, :attacker, :target)
+    # answered_by: the move that dealt with the threat. If that move is later voided
+    # (nullified or time-warped), the threat is back whenever the attacker is still ahead.
+    Threat = Struct.new(:move, :attacker, :target, :answered_by)
 
     attr_reader :ledger, :supports, :current_seat, :actions_left, :result,
                 :attacks_used, :abilities_used
@@ -518,9 +520,21 @@ module BakuganEngine
       !piece.nil? && piece.cards.any? { |c| c.id == card.id }
     end
 
+    # A nullify with no chosen target aims at the attack that threatens you, if
+    # there is one, and otherwise at the opponent's latest ability.
     def default_nullify_target(seat)
+      threat = pending_against(seat).max_by { |t| entity_power(t.attacker) }
+      return threat.move if threat
+
       @ledger.latest_active(seat: BakuganEngine.opponent_of(seat), type: :ability)
     end
+
+    # The opponent's abilities that a nullify could be aimed at, newest first.
+    def nullify_targets(seat)
+      opponent = BakuganEngine.opponent_of(seat)
+      @ledger.moves.select { |m| m.type == :ability && m.seat == opponent && @ledger.active?(m) }.reverse
+    end
+    public :default_nullify_target, :nullify_targets
 
     def voids_for(seat, card, target_move)
       opponent = BakuganEngine.opponent_of(seat)
@@ -674,11 +688,18 @@ module BakuganEngine
       @threats.select { |t| t.target.seat == seat && threat_active?(t) }
     end
 
-    def threat_active?(threat)
+    # Still part of the battle: its attack counts and both units are in the fight.
+    def threat_alive?(threat)
       return false unless @ledger.active?(threat.move)
-      return false if defeated?(threat.attacker) || defeated?(threat.target)
 
-      entity_power(threat.attacker) >= entity_power(threat.target)
+      !(defeated?(threat.attacker) || defeated?(threat.target))
+    end
+
+    def threat_active?(threat)
+      return false unless threat_alive?(threat)
+      return false if threat.answered_by && @ledger.active?(@ledger.find(threat.answered_by))
+
+      entity_power(threat.attacker) > entity_power(threat.target)
     end
 
     # The units that fight as one with `unit` (itself, or its combined group).
@@ -700,7 +721,7 @@ module BakuganEngine
         still = threats.select { |t| threat_active?(t) }
         return answer_failed(seat, still, :failed_response) if still.length == threats.length
 
-        @threats -= (threats - still)
+        (threats - still).each { |t| t.answered_by = move.number }
       end
 
       if move.type == :ability && move.card.attack? && @ledger.active?(move)
@@ -710,7 +731,7 @@ module BakuganEngine
           @threats << threat if threat_active?(threat)
         end
       end
-      @threats.select! { |t| threat_active?(t) }
+      @threats.select! { |t| threat_alive?(t) }
 
       wrap_up_action
     end

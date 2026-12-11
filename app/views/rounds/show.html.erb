@@ -119,6 +119,18 @@
               </select>
             </label>
           <% end %>
+          <% if ability.effects.any? { |e| e.operation == "nullify_ability" } %>
+            <% aim = battle.nullify_targets(@my_seat) %>
+            <% if aim.length > 1 %>
+              <label>Nullify
+                <select name="target_move">
+                  <% aim.each do |move| %>
+                    <option value="<%= move.number %>" <%= "selected" if move.number == battle.default_nullify_target(@my_seat)&.number %>>#<%= move.number %> <%= move.card.name %></option>
+                  <% end %>
+                </select>
+              </label>
+            <% end %>
+          <% end %>
           <% if ability.effects.any? { |e| e.operation == "time_warp" } %>
             <label>Rewind to
               <select name="warp_to">
